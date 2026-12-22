@@ -5,7 +5,9 @@ const prayerRequestSchema = new mongoose.Schema({
   email: { type: String, trim: true, lowercase: true, maxlength: 200 },
   message: { type: String, required: true, trim: true, maxlength: 3000 },
   private: { type: Boolean, default: false },
-  status: { type: String, enum: ['new', 'praying', 'followed-up'], default: 'new' },
+  status: { type: String, enum: ['new', 'accepted', 'praying', 'followed-up'], default: 'new' },
+  acceptedAt: { type: Date },
+  acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Member' },
 }, { timestamps: true });
 
 export default mongoose.model('PrayerRequest', prayerRequestSchema);

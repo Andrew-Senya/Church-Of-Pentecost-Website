@@ -65,14 +65,14 @@ export default function AdminDashboard() {
     const emailSent = result.delivery?.email?.sent || 0;
     const smsSent = result.delivery?.sms?.sent || 0;
     if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning("Website updated; external delivery is not configured", { description: "Add Resend and Arkesel credentials to deliver email and SMS." });
-    else gooeyToast.success("Website and members updated", { description: `${emailSent} email${emailSent === 1 ? "" : "s"} and ${smsSent} SMS message${smsSent === 1 ? "" : "s"} accepted for delivery.` });
+    else gooeyToast.success("Website and members updated", { description: `${emailSent} registered email${emailSent === 1 ? "" : "s"} and ${smsSent} registered phone number${smsSent === 1 ? "" : "s"} accepted. ${result.delivery?.membersWithoutValidPhone || 0} member${result.delivery?.membersWithoutValidPhone === 1 ? "" : "s"} skipped for missing or invalid phone numbers.` });
   };
   const createEvent = async (form) => {
     const result = await request("/admin/events", { method: "POST", body: JSON.stringify(Object.fromEntries(form)) });
     const emailSent = result.delivery?.email?.sent || 0;
     const smsSent = result.delivery?.sms?.sent || 0;
     if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning("Event published; external delivery is not configured", { description: "Add Resend and Arkesel credentials to deliver event details by email and SMS." });
-    else gooeyToast.success("Event published and members notified", { description: `${emailSent} emails and ${smsSent} SMS messages accepted for delivery.` });
+    else gooeyToast.success("Event published and members notified", { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery. ${result.delivery?.membersWithoutValidPhone || 0} invalid or missing phone numbers skipped.` });
   };
   const uploadSermon = async (form) => {
     await request("/admin/sermons", { method: "POST", body: form });
@@ -95,6 +95,42 @@ export default function AdminDashboard() {
       gooeyToast.error("Message could not update", {
         description: error.message,
       });
+    }
+  };
+  const acceptPrayer = async (id) => {
+    setBusy(`prayer-${id}`);
+    try {
+      const result = await request(`/admin/prayers/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "accepted" }),
+      });
+      await load();
+      gooeyToast.success("Prayer request accepted", {
+        description: result.memberNotified
+          ? "The member has been notified in their dashboard. Email and SMS delivery were also attempted."
+          : "The request was accepted, but no registered member matched its email address.",
+      });
+    } catch (error) {
+      gooeyToast.error("Prayer request could not be accepted", {
+        description: error.message,
+      });
+    } finally {
+      setBusy("");
+    }
+  };
+  const removePrayer = async (id) => {
+    if (!window.confirm("Permanently delete this prayer request?")) return;
+    setBusy(`prayer-${id}`);
+    try {
+      await request(`/admin/prayers/${id}`, { method: "DELETE" });
+      await load();
+      gooeyToast.success("Prayer request deleted");
+    } catch (error) {
+      gooeyToast.error("Prayer request could not be deleted", {
+        description: error.message,
+      });
+    } finally {
+      setBusy("");
     }
   };
   const removeSermon = async (id) => {
@@ -375,7 +411,7 @@ export default function AdminDashboard() {
           </header>
           {data.prayers?.length ? (
             data.prayers.map((prayer) => (
-              <article key={prayer._id}>
+              <article key={prayer._id} className={prayer.status === "new" ? "is-new" : ""}>
                 <div>
                   <span className="message-item__tag">{prayer.status}</span>
                   <h3>{prayer.name}</h3>
@@ -384,6 +420,25 @@ export default function AdminDashboard() {
                     {prayer.email || "No email provided"} ·{" "}
                     {new Date(prayer.createdAt).toLocaleDateString("en-GB")}
                   </small>
+                </div>
+                <div className="admin-inbox__actions">
+                  {prayer.status !== "accepted" && (
+                    <button
+                      type="button"
+                      disabled={busy === `prayer-${prayer._id}`}
+                      onClick={() => acceptPrayer(prayer._id)}
+                    >
+                      <CheckCircle2 /> Accept
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="admin-action--danger"
+                    disabled={busy === `prayer-${prayer._id}`}
+                    onClick={() => removePrayer(prayer._id)}
+                  >
+                    <Trash2 /> Delete
+                  </button>
                 </div>
               </article>
             ))

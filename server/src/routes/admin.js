@@ -9,7 +9,7 @@ import PrayerRequest from '../models/PrayerRequest.js';
 import Announcement from '../models/Announcement.js';
 import ChurchEvent from '../models/ChurchEvent.js';
 import NotificationLog from '../models/NotificationLog.js';
-import { broadcastToMembers } from '../services/memberNotifications.js';
+import { broadcastToMembers, notifyMember } from '../services/memberNotifications.js';
 import cloudinary, { cloudinaryConfigured, sermonThumbnail, uploadSermon } from '../config/cloudinary.js';
 
 const router = Router();
@@ -94,11 +94,38 @@ router.patch('/inquiries/:id', async (req, res) => {
 });
 
 router.patch('/prayers/:id', async (req, res) => {
-  const status = String(req.body?.status || 'praying');
-  if (!['new', 'praying', 'followed-up'].includes(status)) return res.status(400).json({ message: 'Invalid prayer status.' });
-  const prayer = await PrayerRequest.findByIdAndUpdate(req.params.id, { status }, { new: true });
+  const status = String(req.body?.status || 'accepted');
+  if (!['new', 'accepted', 'praying', 'followed-up'].includes(status)) return res.status(400).json({ message: 'Invalid prayer status.' });
+  const prayer = await PrayerRequest.findById(req.params.id);
   if (!prayer) return res.status(404).json({ message: 'Prayer request was not found.' });
-  res.json({ prayer });
+  const wasAccepted = prayer.status === 'accepted';
+  prayer.status = status;
+  if (status === 'accepted') {
+    prayer.acceptedAt = prayer.acceptedAt || new Date();
+    prayer.acceptedBy = req.member._id;
+  }
+  await prayer.save();
+
+  let memberNotified = false;
+  let delivery = null;
+  if (status === 'accepted' && !wasAccepted && prayer.email) {
+    const member = await Member.findOne({ email: prayer.email.toLowerCase(), active: true });
+    if (member) {
+      const title = 'Your prayer request has been accepted';
+      const message = `Hello ${member.fullName.split(' ')[0]}, the pastoral team has seen and accepted your prayer request. We are praying with you.`;
+      await MemberMessage.create({ title, body: message, category: 'pastoral', recipients: [member._id], published: true, publishedAt: new Date() });
+      delivery = await notifyMember({ member, subject: title, message, createdBy: req.member._id });
+      memberNotified = true;
+    }
+  }
+
+  res.json({ prayer, memberNotified, delivery });
+});
+
+router.delete('/prayers/:id', async (req, res) => {
+  const prayer = await PrayerRequest.findByIdAndDelete(req.params.id);
+  if (!prayer) return res.status(404).json({ message: 'Prayer request was not found.' });
+  res.json({ message: 'Prayer request deleted.' });
 });
 
 router.post('/sermons', upload.single('media'), async (req, res) => {

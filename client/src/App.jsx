@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -9,10 +11,29 @@ import MemberDashboard from './pages/MemberDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import MotionEffects from './components/MotionEffects';
 import AdminDashboard from './pages/AdminDashboard';
+import SiteLoader from './components/SiteLoader';
 
 export default function App() {
+  const reduceMotion = useReducedMotion();
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLoading(false), reduceMotion ? 250 : 2400);
+    return () => window.clearTimeout(timer);
+  }, [reduceMotion]);
+
   return (
-    <div className="app-shell">
+    <AnimatePresence mode="wait">
+      {loading ? (
+        <SiteLoader key="site-loader" />
+      ) : (
+    <motion.div
+      className="app-shell"
+      key="site-content"
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduceMotion ? 0.1 : 0.55, ease: 'easeOut' }}
+    >
       <MotionEffects />
       <Navbar />
       <Routes>
@@ -30,6 +51,8 @@ export default function App() {
         <Route path="*" element={<SimplePage eyebrow="404" title="This page could not be found" copy="The page may have moved or is not yet available." />} />
       </Routes>
       <Footer />
-    </div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -53,3 +53,20 @@ export async function broadcastToMembers({ subject, message, kind, createdBy }) 
   await NotificationLog.create({ kind, subject, email, sms, createdBy });
   return { email, sms, members: members.length, membersWithoutValidPhone: members.length - phones.length };
 }
+
+export async function notifyMember({ member, subject, message, kind = 'pastoral', createdBy }) {
+  const emails = member?.email ? [member.email] : [];
+  const phone = normalizeGhanaPhone(member?.phone);
+  const phones = phone ? [phone] : [];
+  const [email, sms] = await Promise.all([
+    sendEmails(emails, subject, message),
+    sendSms(phones, `${subject}: ${message}`),
+  ]);
+  await NotificationLog.create({ kind, subject, email, sms, createdBy });
+  return {
+    email,
+    sms,
+    members: member ? 1 : 0,
+    membersWithoutValidPhone: member && !phone ? 1 : 0,
+  };
+}

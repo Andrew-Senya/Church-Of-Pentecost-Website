@@ -31,4 +31,20 @@ app.use(express.static(clientDist));
 app.get('*', (req, res, next) => req.path.startsWith('/api') ? next() : res.sendFile(path.join(clientDist, 'index.html'), error => error && next()));
 app.use((error, _req, res, _next) => { console.error(error); res.status(500).json({ message: 'Something went wrong. Please try again.' }); });
 
-connectDatabase().finally(() => app.listen(port, () => console.log(`Pentecost API listening on http://localhost:${port}`)));
+connectDatabase().finally(() => {
+  const server = app.listen(port, () => {
+    console.log(`Pentecost API listening on http://localhost:${port}`);
+  });
+
+  server.on('error', (error) => {
+    if (error.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${port} is already in use. Stop the other backend process and run the project only once.`,
+      );
+      process.exit(1);
+    }
+
+    console.error('The server could not start:', error);
+    process.exit(1);
+  });
+});
