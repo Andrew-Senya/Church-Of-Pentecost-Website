@@ -1,0 +1,130 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { requireAdmin, requireMember } from '../middleware/auth.js';
+import ChurchContent from '../models/ChurchContent.js';
+import Member from '../models/Member.js';
+import MemberMessage from '../models/MemberMessage.js';
+import MemberInquiry from '../models/MemberInquiry.js';
+import PrayerRequest from '../models/PrayerRequest.js';
+import Announcement from '../models/Announcement.js';
+import ChurchEvent from '../models/ChurchEvent.js';
+import NotificationLog from '../models/NotificationLog.js';
+import { broadcastToMembers } from '../services/memberNotifications.js';
+import cloudinary, { cloudinaryConfigured, sermonThumbnail, uploadSermon } from '../config/cloudinary.js';
+
+const router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 }, fileFilter: (_req, file, done) => done(null, file.mimetype.startsWith('video/')) });
+router.use(requireMember, requireAdmin);
+
+router.get('/overview', async (_req, res) => {
+  const [content, memberCount, unreadMessages, inquiries, prayers, notifications, announcements, events, deliveryLogs] = await Promise.all([
+    ChurchContent.findOne({ key: 'public' }).lean(), Member.countDocuments({ active: true }), MemberInquiry.countDocuments({ status: 'new' }),
+    MemberInquiry.find().populate('member', 'fullName email phone').sort({ createdAt: -1 }).limit(100).lean(),
+    PrayerRequest.find().sort({ createdAt: -1 }).limit(50).lean(), MemberMessage.find().sort({ publishedAt: -1 }).limit(30).lean(), Announcement.find().sort({ publishedAt: -1 }).limit(30).lean(),
+    ChurchEvent.find().sort({ startsAt: 1 }).limit(50).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
+  ]);
+  res.json({ content: content || { settings: {}, sermons: [] }, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
+});
+
+router.put('/service', async (req, res) => {
+  const serviceName = String(req.body?.serviceName || '').trim();
+  const serviceTime = String(req.body?.serviceTime || '').trim();
+  const location = String(req.body?.location || '').trim();
+  if (!serviceName || !serviceTime || !location) return res.status(400).json({ message: 'Service name, time and location are required.' });
+  const content = await ChurchContent.findOneAndUpdate({ key: 'public' }, { $set: { settings: { serviceName, serviceTime, location } } }, { new: true, upsert: true, setDefaultsOnInsert: true });
+  res.json({ settings: content.settings });
+});
+
+router.post('/notifications', async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const body = String(req.body?.body || '').trim();
+  const category = String(req.body?.category || 'general');
+  if (!title || !body) return res.status(400).json({ message: 'Notification title and message are required.' });
+  const notification = await MemberMessage.create({ title, body, category, recipients: [], published: true, publishedAt: new Date() });
+  const announcement = await Announcement.create({ title, body, level: category === 'urgent' ? 'urgent' : category === 'event' ? 'important' : 'general', published: true, publishedAt: new Date() });
+  const delivery = await broadcastToMembers({ subject: title, message: body, kind: category === 'event' ? 'event' : 'announcement', createdBy: req.member._id });
+  res.status(201).json({ notification, announcement, delivery });
+});
+
+router.post('/events', async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const description = String(req.body?.description || '').trim();
+  const location = String(req.body?.location || '').trim();
+  const startsAtInput = String(req.body?.startsAt || '');
+  const startsAt = new Date(/Z$|[+-]\d{2}:\d{2}$/.test(startsAtInput) ? startsAtInput : `${startsAtInput}Z`);
+  if (!title || !description || !location || Number.isNaN(startsAt.getTime())) return res.status(400).json({ message: 'Event title, details, date, time and location are required.' });
+  const formatted = new Intl.DateTimeFormat('en-GH', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(startsAt);
+  const message = `${description}\nDate and time: ${formatted}\nLocation: ${location}`;
+  const event = await ChurchEvent.create({ title, description, startsAt, location, published: true });
+  const delivery = await broadcastToMembers({ subject: `Upcoming event: ${title}`, message, kind: 'event', createdBy: req.member._id });
+  event.notificationReport = delivery;
+  event.notifiedAt = new Date();
+  await event.save();
+  res.status(201).json({ event, delivery });
+});
+
+router.delete('/events/:id', async (req, res) => {
+  const event = await ChurchEvent.findByIdAndDelete(req.params.id);
+  if (!event) return res.status(404).json({ message: 'Event was not found.' });
+  res.json({ message: 'Event removed.' });
+});
+
+router.post('/announcements', async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const body = String(req.body?.body || '').trim();
+  const level = String(req.body?.level || 'general');
+  if (!title || !body) return res.status(400).json({ message: 'Announcement title and details are required.' });
+  if (!['general', 'important', 'urgent'].includes(level)) return res.status(400).json({ message: 'Invalid announcement level.' });
+  const announcement = await Announcement.create({ title, body, level, published: true, publishedAt: new Date() });
+  res.status(201).json({ announcement });
+});
+
+router.delete('/announcements/:id', async (req, res) => {
+  const announcement = await Announcement.findByIdAndDelete(req.params.id);
+  if (!announcement) return res.status(404).json({ message: 'Announcement was not found.' });
+  res.json({ message: 'Announcement removed.' });
+});
+
+router.patch('/inquiries/:id', async (req, res) => {
+  const status = String(req.body?.status || 'read');
+  if (!['new', 'read', 'resolved'].includes(status)) return res.status(400).json({ message: 'Invalid message status.' });
+  const inquiry = await MemberInquiry.findByIdAndUpdate(req.params.id, { status }, { new: true });
+  if (!inquiry) return res.status(404).json({ message: 'Member message was not found.' });
+  res.json({ inquiry });
+});
+
+router.patch('/prayers/:id', async (req, res) => {
+  const status = String(req.body?.status || 'praying');
+  if (!['new', 'praying', 'followed-up'].includes(status)) return res.status(400).json({ message: 'Invalid prayer status.' });
+  const prayer = await PrayerRequest.findByIdAndUpdate(req.params.id, { status }, { new: true });
+  if (!prayer) return res.status(404).json({ message: 'Prayer request was not found.' });
+  res.json({ prayer });
+});
+
+router.post('/sermons', upload.single('media'), async (req, res) => {
+  if (!cloudinaryConfigured()) return res.status(503).json({ message: 'Cloudinary credentials have not been configured.' });
+  if (!req.file) return res.status(400).json({ message: 'Choose a sermon video to upload.' });
+  const title = String(req.body?.title || '').trim();
+  const preacher = String(req.body?.preacher || '').trim();
+  if (!title || !preacher) return res.status(400).json({ message: 'Sermon title and preacher are required.' });
+  const uploaded = await uploadSermon(req.file.buffer);
+  const sermon = {
+    title, preacher, category: String(req.body?.category || 'Sermon').trim(), scripture: String(req.body?.scripture || '').trim(),
+    date: String(req.body?.date || new Date().toISOString().slice(0, 10)), videoUrl: uploaded.secure_url,
+    thumbnailUrl: sermonThumbnail(uploaded.public_id), cloudinaryPublicId: uploaded.public_id, publishedAt: new Date(),
+  };
+  const content = await ChurchContent.findOneAndUpdate({ key: 'public' }, { $push: { sermons: { $each: [sermon], $position: 0, $slice: 20 } } }, { new: true, upsert: true, setDefaultsOnInsert: true });
+  res.status(201).json({ sermon: content.sermons[0] });
+});
+
+router.delete('/sermons/:id', async (req, res) => {
+  const content = await ChurchContent.findOne({ key: 'public' });
+  const sermon = content?.sermons.id(req.params.id);
+  if (!sermon) return res.status(404).json({ message: 'Sermon was not found.' });
+  if (sermon.cloudinaryPublicId && cloudinaryConfigured()) await cloudinary.uploader.destroy(sermon.cloudinaryPublicId, { resource_type: 'video', invalidate: true });
+  sermon.deleteOne();
+  await content.save();
+  res.json({ message: 'Sermon removed.' });
+});
+
+export default router;
