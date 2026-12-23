@@ -159,9 +159,11 @@ export default function AdminDashboard() {
       });
     }
   };
-  const removeEvent = async (id) => {
-    if (!window.confirm("Cancel this event and notify all registered members?")) return;
-    try { const result = await request(`/admin/events/${id}`, { method: "DELETE" }); if (editingEvent?._id === id) setEditingEvent(null); await load(); gooeyToast.success("Event removed and members notified", { description: `${result.delivery?.email?.sent || 0} emails and ${result.delivery?.sms?.sent || 0} SMS messages accepted for delivery.` }); }
+  const removeEvent = async (event) => {
+    const ended = new Date(event.startsAt).getTime() < Date.now();
+    const question = ended ? "Permanently delete this completed event from the Events page?" : "Cancel this event and notify all registered members?";
+    if (!window.confirm(question)) return;
+    try { const result = await request(`/admin/events/${event._id}`, { method: "DELETE" }); if (editingEvent?._id === event._id) setEditingEvent(null); await load(); if (ended) gooeyToast.success("Completed event deleted from the Events page"); else gooeyToast.success("Event removed and members notified", { description: `${result.delivery?.email?.sent || 0} emails and ${result.delivery?.sms?.sent || 0} SMS messages accepted for delivery.` }); }
     catch (error) { gooeyToast.error("Event could not be removed", { description: error.message }); }
   };
   const editEvent = (event) => {
@@ -311,7 +313,20 @@ export default function AdminDashboard() {
             </div>
           </form>
           <div className="admin-event-list">
-            {data.events?.map((event, index) => <article key={event._id}><CalendarClock /><span><strong>{index < 3 ? `Homepage card ${index + 1}: ` : ""}{event.isNextService ? "Next service — " : ""}{event.title}</strong><small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small><small><MapPin /> {event.location}</small></span><div className="admin-event-list__actions">{event.isNextService ? <button className="event-edit" onClick={() => document.getElementById("admin-service-form")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label="Update next service above"><Pencil /></button> : <><button className="event-edit" onClick={() => editEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button><button onClick={() => removeEvent(event._id)} aria-label={`Remove ${event.title}`}><Trash2 /></button></>}</div></article>)}
+            {data.events?.map((event, index) => {
+              const ended = new Date(event.startsAt).getTime() < Date.now();
+              return <article key={event._id} className={ended ? "admin-event--ended" : ""}>
+                <CalendarClock />
+                <span>
+                  <strong>{ended ? "Ended — " : index < 3 ? `Homepage card ${index + 1}: ` : ""}{event.isNextService ? "Next service — " : ""}{event.title}</strong>
+                  <small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small>
+                  <small><MapPin /> {event.location}</small>
+                </span>
+                <div className="admin-event-list__actions">
+                  {ended ? <button className="event-delete-ended" onClick={() => removeEvent(event)}><Trash2 /> Delete ended event</button> : event.isNextService ? <button className="event-edit" onClick={() => document.getElementById("admin-service-form")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label="Update next service above"><Pencil /></button> : <><button className="event-edit" onClick={() => editEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button><button onClick={() => removeEvent(event)} aria-label={`Remove ${event.title}`}><Trash2 /></button></>}
+                </div>
+              </article>;
+            })}
             {!data.events?.length && <p className="empty-state">No calendar events yet. Publish three upcoming events to fill all homepage cards.</p>}
           </div>
         </section>

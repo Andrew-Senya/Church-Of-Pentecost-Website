@@ -174,6 +174,9 @@ h2 { font-size: clamp(2.35rem, 5vw, 4.8rem); }
 .admin-event-cancel { border: 1px solid var(--border); background: white; color: var(--ink); }
 .admin-event-list__actions { display: flex; gap: 8px; }
 .admin-event-list .event-edit { background: #efedff; color: var(--blue); }
+.admin-event-list .event-delete-ended { width: auto; height: 38px; padding: 0 13px; border-radius: 9px; gap: 6px; white-space: nowrap; font-size: .68rem; font-weight: 750; }
+.admin-event-list .admin-event--ended { opacity: .78; }
+.admin-event-list .admin-event--ended > svg { color: var(--muted); }
 .admin-event-list .empty-state { padding-top: 20px; }
 .events-page { min-height: 100vh; background: var(--off); }
 .events-page__hero { position: relative; overflow: hidden; padding: 185px 0 95px; color: white; background: radial-gradient(circle at 82% 30%, rgba(255,240,0,.18), transparent 22%), linear-gradient(125deg, var(--deep), var(--blue)); }
