@@ -27,8 +27,21 @@ router.get('/announcements', async (_req, res) => {
   res.json({ announcements });
 });
 router.get('/scripture', async (_req, res) => res.json({ scripture: await getCurrentScripture() }));
-router.get('/events', async (_req, res) => {
-  const events = mongoose.connection.readyState === 1 ? await ChurchEvent.find({ published: true, startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(20).lean() : [];
+router.get('/events', async (req, res) => {
+  const includePast = req.query.scope === 'all';
+  const filter = includePast ? { published: true } : { published: true, startsAt: { $gte: new Date() } };
+  const events = mongoose.connection.readyState === 1 ? await ChurchEvent.find(filter).sort({ startsAt: 1 }).limit(includePast ? 100 : 20).lean() : [];
+  if (includePast) {
+    const now = Date.now();
+    events.sort((first, second) => {
+      const firstTime = new Date(first.startsAt).getTime();
+      const secondTime = new Date(second.startsAt).getTime();
+      const firstUpcoming = firstTime >= now;
+      const secondUpcoming = secondTime >= now;
+      if (firstUpcoming !== secondUpcoming) return firstUpcoming ? -1 : 1;
+      return firstUpcoming ? firstTime - secondTime : secondTime - firstTime;
+    });
+  }
   res.json({ events });
 });
 router.get('/content', async (_req, res) => {

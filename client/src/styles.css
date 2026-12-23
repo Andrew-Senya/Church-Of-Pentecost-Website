@@ -189,6 +189,10 @@ h2 { font-size: clamp(2.35rem, 5vw, 4.8rem); }
 .calendar-event__date span { margin-top: 5px; font-size: .72rem; font-weight: 850; letter-spacing: .12em; }
 .calendar-event__date small { margin-top: 3px; font-size: .58rem; font-weight: 750; }
 .calendar-event__content h2 { margin: 0 0 8px; font-size: 1.75rem; }
+.calendar-event__status { display: inline-block; margin-bottom: 7px; color: var(--blue); font-size: .58rem; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+.calendar-event--past { opacity: .78; }
+.calendar-event--past .calendar-event__date { color: white; background: var(--deep); }
+.calendar-event--past .calendar-event__status { color: var(--muted); }
 .calendar-event__content > p { margin: 0 0 16px; color: var(--muted); }
 .calendar-event__meta { display: flex; flex-wrap: wrap; gap: 10px 25px; color: var(--muted); font-size: .75rem; }
 .calendar-event__meta span { display: flex; align-items: center; gap: 7px; }
