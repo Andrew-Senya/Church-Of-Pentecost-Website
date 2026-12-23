@@ -21,8 +21,17 @@ router.get('/overview', async (_req, res) => {
     ChurchContent.findOne({ key: 'public' }).lean(), Member.countDocuments({ active: true }), MemberInquiry.countDocuments({ status: 'new' }),
     MemberInquiry.find().populate('member', 'fullName email phone').sort({ createdAt: -1 }).limit(100).lean(),
     PrayerRequest.find().sort({ createdAt: -1 }).limit(50).lean(), MemberMessage.find().sort({ publishedAt: -1 }).limit(30).lean(), Announcement.find().sort({ publishedAt: -1 }).limit(30).lean(),
-    ChurchEvent.find({ startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(50).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
+    ChurchEvent.find({ published: true }).sort({ startsAt: 1 }).limit(100).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
   ]);
+  const now = Date.now();
+  events.sort((first, second) => {
+    const firstTime = new Date(first.startsAt).getTime();
+    const secondTime = new Date(second.startsAt).getTime();
+    const firstUpcoming = firstTime >= now;
+    const secondUpcoming = secondTime >= now;
+    if (firstUpcoming !== secondUpcoming) return firstUpcoming ? -1 : 1;
+    return firstUpcoming ? firstTime - secondTime : secondTime - firstTime;
+  });
   res.json({ content: content || { settings: {}, sermons: [] }, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
 });
 
@@ -99,8 +108,10 @@ router.patch('/events/:id', async (req, res) => {
 router.delete('/events/:id', async (req, res) => {
   const event = await ChurchEvent.findById(req.params.id);
   if (!event) return res.status(404).json({ message: 'Event was not found.' });
-  if (event.isNextService) return res.status(400).json({ message: 'The next worship service is managed from the service update form and cannot be deleted here.' });
+  const ended = event.startsAt.getTime() < Date.now();
+  if (event.isNextService && !ended) return res.status(400).json({ message: 'The next worship service is managed from the service update form and cannot be deleted here.' });
   await event.deleteOne();
+  if (ended) return res.json({ message: 'Completed event permanently deleted.', delivery: null });
   const message = `${event.title} has been cancelled or removed from the church calendar.`;
   await MemberMessage.create({ title: `Event cancelled: ${event.title}`, body: message, category: 'event', recipients: [], published: true, publishedAt: new Date() });
   const delivery = await broadcastToMembers({ subject: `Event cancelled: ${event.title}`, message, kind: 'event', createdBy: req.member._id });
