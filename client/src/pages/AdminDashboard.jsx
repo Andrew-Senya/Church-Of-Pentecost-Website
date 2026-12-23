@@ -60,11 +60,14 @@ export default function AdminDashboard() {
     }
   };
   const updateService = async (form) => {
-    await request("/admin/service", {
+    const result = await request("/admin/service", {
       method: "PUT",
       body: JSON.stringify(Object.fromEntries(form)),
     });
-    gooeyToast.success("Service information updated");
+    const emailSent = result.delivery?.email?.sent || 0;
+    const smsSent = result.delivery?.sms?.sent || 0;
+    if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning("Next service updated", { description: "The service is on the website, Events page and member dashboards. External email and SMS delivery is not configured." });
+    else gooeyToast.success("Next service updated and members notified", { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery.` });
   };
   const sendNotification = async (form) => {
     const result = await request("/admin/notifications", {
@@ -210,7 +213,7 @@ export default function AdminDashboard() {
                 <h2>Next worship service</h2>
               </div>
             </header>
-            <form onSubmit={submit(updateService)}>
+            <form id="admin-service-form" onSubmit={submit(updateService)}>
               <label>
                 Service label
                 <input
@@ -222,9 +225,9 @@ export default function AdminDashboard() {
               <label>
                 Date and time
                 <input
-                  name="serviceTime"
-                  defaultValue={settings.serviceTime || ""}
-                  placeholder="Sunday, 8:00 AM"
+                  name="serviceStartsAt"
+                  type="datetime-local"
+                  defaultValue={settings.serviceStartsAt ? new Date(settings.serviceStartsAt).toISOString().slice(0, 16) : ""}
                   required
                 />
               </label>
@@ -308,7 +311,7 @@ export default function AdminDashboard() {
             </div>
           </form>
           <div className="admin-event-list">
-            {data.events?.map((event, index) => <article key={event._id}><CalendarClock /><span><strong>{index < 3 ? `Homepage card ${index + 1}: ` : ""}{event.title}</strong><small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small><small><MapPin /> {event.location}</small></span><div className="admin-event-list__actions"><button className="event-edit" onClick={() => editEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button><button onClick={() => removeEvent(event._id)} aria-label={`Remove ${event.title}`}><Trash2 /></button></div></article>)}
+            {data.events?.map((event, index) => <article key={event._id}><CalendarClock /><span><strong>{index < 3 ? `Homepage card ${index + 1}: ` : ""}{event.isNextService ? "Next service — " : ""}{event.title}</strong><small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small><small><MapPin /> {event.location}</small></span><div className="admin-event-list__actions">{event.isNextService ? <button className="event-edit" onClick={() => document.getElementById("admin-service-form")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label="Update next service above"><Pencil /></button> : <><button className="event-edit" onClick={() => editEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button><button onClick={() => removeEvent(event._id)} aria-label={`Remove ${event.title}`}><Trash2 /></button></>}</div></article>)}
             {!data.events?.length && <p className="empty-state">No calendar events yet. Publish three upcoming events to fill all homepage cards.</p>}
           </div>
         </section>

@@ -41,7 +41,7 @@ export default function EventsPage() {
                     <small>{startsAt.toLocaleDateString('en-GH', { year: 'numeric' })}</small>
                   </div>
                   <div className="calendar-event__content">
-                    <span className="calendar-event__status">{past ? 'Previous event' : 'Upcoming event'}</span>
+                    <span className="calendar-event__status">{event.isNextService ? 'Next worship service' : past ? 'Previous event' : 'Upcoming event'}</span>
                     <h2>{event.title}</h2>
                     <p>{event.description}</p>
                     <div className="calendar-event__meta">

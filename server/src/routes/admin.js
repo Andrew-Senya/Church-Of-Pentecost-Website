@@ -28,11 +28,24 @@ router.get('/overview', async (_req, res) => {
 
 router.put('/service', async (req, res) => {
   const serviceName = String(req.body?.serviceName || '').trim();
-  const serviceTime = String(req.body?.serviceTime || '').trim();
+  const startsAtInput = String(req.body?.serviceStartsAt || '');
+  const serviceStartsAt = new Date(/Z$|[+-]\d{2}:\d{2}$/.test(startsAtInput) ? startsAtInput : `${startsAtInput}Z`);
   const location = String(req.body?.location || '').trim();
-  if (!serviceName || !serviceTime || !location) return res.status(400).json({ message: 'Service name, time and location are required.' });
-  const content = await ChurchContent.findOneAndUpdate({ key: 'public' }, { $set: { settings: { serviceName, serviceTime, location } } }, { new: true, upsert: true, setDefaultsOnInsert: true });
-  res.json({ settings: content.settings });
+  if (!serviceName || Number.isNaN(serviceStartsAt.getTime()) || !location) return res.status(400).json({ message: 'Service name, date, time and location are required.' });
+  const serviceTime = new Intl.DateTimeFormat('en-GH', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(serviceStartsAt);
+  const content = await ChurchContent.findOneAndUpdate({ key: 'public' }, { $set: { settings: { serviceName, serviceTime, serviceStartsAt, location } } }, { new: true, upsert: true, setDefaultsOnInsert: true });
+  const event = await ChurchEvent.findOneAndUpdate(
+    { isNextService: true },
+    { title: serviceName, description: 'Join us for our next worship service at Pentecost Feyiase English Assembly.', startsAt: serviceStartsAt, location, published: true, isNextService: true },
+    { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true },
+  );
+  const message = `Join us for ${serviceName}.\nDate and time: ${serviceTime}\nLocation: ${location}`;
+  await MemberMessage.create({ title: `Next worship service: ${serviceName}`, body: message, category: 'event', recipients: [], published: true, publishedAt: new Date() });
+  const delivery = await broadcastToMembers({ subject: `Next worship service: ${serviceName}`, message, kind: 'event', createdBy: req.member._id });
+  event.notificationReport = delivery;
+  event.notifiedAt = new Date();
+  await event.save();
+  res.json({ settings: content.settings, event, delivery });
 });
 
 router.post('/notifications', async (req, res) => {
@@ -84,8 +97,10 @@ router.patch('/events/:id', async (req, res) => {
 });
 
 router.delete('/events/:id', async (req, res) => {
-  const event = await ChurchEvent.findByIdAndDelete(req.params.id);
+  const event = await ChurchEvent.findById(req.params.id);
   if (!event) return res.status(404).json({ message: 'Event was not found.' });
+  if (event.isNextService) return res.status(400).json({ message: 'The next worship service is managed from the service update form and cannot be deleted here.' });
+  await event.deleteOne();
   const message = `${event.title} has been cancelled or removed from the church calendar.`;
   await MemberMessage.create({ title: `Event cancelled: ${event.title}`, body: message, category: 'event', recipients: [], published: true, publishedAt: new Date() });
   const delivery = await broadcastToMembers({ subject: `Event cancelled: ${event.title}`, message, kind: 'event', createdBy: req.member._id });

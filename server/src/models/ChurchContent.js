@@ -5,6 +5,7 @@ const churchContentSchema = new mongoose.Schema({
   settings: {
     serviceName: { type: String, default: 'Next worship service' },
     serviceTime: { type: String, default: 'Schedule to be confirmed' },
+    serviceStartsAt: { type: Date },
     location: { type: String, default: 'Pentecost Junction, Feyiase, Ashanti Region, Ghana' },
   },
   sermons: [{
