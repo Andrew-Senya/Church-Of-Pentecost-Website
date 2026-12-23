@@ -7,9 +7,11 @@ import {
   Inbox,
   MapPin,
   MessageSquareText,
+  Pencil,
   ShieldCheck,
   Trash2,
   UsersRound,
+  X,
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import { useAuth } from "../context/AuthContext";
@@ -25,6 +27,7 @@ export default function AdminDashboard() {
     events: [],
   });
   const [busy, setBusy] = useState("");
+  const [editingEvent, setEditingEvent] = useState(null);
   const load = () =>
     request("/admin/overview")
       .then(setData)
@@ -36,6 +39,12 @@ export default function AdminDashboard() {
   useEffect(() => {
     load();
   }, []);
+  useEffect(() => {
+    if (!editingEvent) return;
+    const form = document.getElementById("admin-event-form");
+    if (form?.elements?.description) form.elements.description.value = editingEvent.description || "";
+    form?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [editingEvent]);
   const submit = (handler) => async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -67,12 +76,14 @@ export default function AdminDashboard() {
     if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning("Website updated; external delivery is not configured", { description: "Add Resend and Arkesel credentials to deliver email and SMS." });
     else gooeyToast.success("Website and members updated", { description: `${emailSent} registered email${emailSent === 1 ? "" : "s"} and ${smsSent} registered phone number${smsSent === 1 ? "" : "s"} accepted. ${result.delivery?.membersWithoutValidPhone || 0} member${result.delivery?.membersWithoutValidPhone === 1 ? "" : "s"} skipped for missing or invalid phone numbers.` });
   };
-  const createEvent = async (form) => {
-    const result = await request("/admin/events", { method: "POST", body: JSON.stringify(Object.fromEntries(form)) });
+  const saveEvent = async (form) => {
+    const updating = Boolean(editingEvent?._id);
+    const result = await request(updating ? `/admin/events/${editingEvent._id}` : "/admin/events", { method: updating ? "PATCH" : "POST", body: JSON.stringify(Object.fromEntries(form)) });
     const emailSent = result.delivery?.email?.sent || 0;
     const smsSent = result.delivery?.sms?.sent || 0;
-    if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning("Event published; external delivery is not configured", { description: "Add Resend and Arkesel credentials to deliver event details by email and SMS." });
-    else gooeyToast.success("Event published and members notified", { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery. ${result.delivery?.membersWithoutValidPhone || 0} invalid or missing phone numbers skipped.` });
+    setEditingEvent(null);
+    if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning(`Event ${updating ? "updated" : "published"}; external delivery is not configured`, { description: "The update is available on the website and member dashboards. Add Resend and Arkesel credentials for email and SMS." });
+    else gooeyToast.success(`Event ${updating ? "updated" : "published"} and members notified`, { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery. ${result.delivery?.membersWithoutValidPhone || 0} invalid or missing phone numbers skipped.` });
   };
   const uploadSermon = async (form) => {
     await request("/admin/sermons", { method: "POST", body: form });
@@ -146,9 +157,12 @@ export default function AdminDashboard() {
     }
   };
   const removeEvent = async (id) => {
-    if (!window.confirm("Remove this event from the website?")) return;
-    try { await request(`/admin/events/${id}`, { method: "DELETE" }); await load(); gooeyToast.success("Event removed"); }
+    if (!window.confirm("Cancel this event and notify all registered members?")) return;
+    try { const result = await request(`/admin/events/${id}`, { method: "DELETE" }); if (editingEvent?._id === id) setEditingEvent(null); await load(); gooeyToast.success("Event removed and members notified", { description: `${result.delivery?.email?.sent || 0} emails and ${result.delivery?.sms?.sent || 0} SMS messages accepted for delivery.` }); }
     catch (error) { gooeyToast.error("Event could not be removed", { description: error.message }); }
+  };
+  const editEvent = (event) => {
+    setEditingEvent(event);
   };
   const settings = data.content?.settings || {};
 
@@ -279,18 +293,23 @@ export default function AdminDashboard() {
             <CalendarClock />
             <div>
               <small>Email and SMS event delivery</small>
-              <h2>Publish an upcoming event</h2>
+              <h2>{editingEvent ? "Update calendar event" : "Publish an upcoming event"}</h2>
             </div>
           </header>
-          <form className="admin-event-form" onSubmit={submit(createEvent)}>
-            <label>Event title<input name="title" required placeholder="Youth worship night" /></label>
-            <label>Date and time<input name="startsAt" type="datetime-local" required /></label>
-            <label>Location<input name="location" required defaultValue={settings.location || "Pentecost Junction, Feyiase, Ashanti Region, Ghana"} /></label>
+          <p className="admin-event-help">The next three upcoming events automatically fill the three homepage calendar cards. Every event also appears on the Events page.</p>
+          <form id="admin-event-form" key={editingEvent?._id || "new-event"} className="admin-event-form" onSubmit={submit(saveEvent)}>
+            <label>Event title<input name="title" required placeholder="Youth worship night" defaultValue={editingEvent?.title || ""} /></label>
+            <label>Date and time<input name="startsAt" type="datetime-local" required defaultValue={editingEvent?.startsAt ? new Date(editingEvent.startsAt).toISOString().slice(0, 16) : ""} /></label>
+            <label>Location<input name="location" required defaultValue={editingEvent?.location || settings.location || "Pentecost Junction, Feyiase, Ashanti Region, Ghana"} /></label>
             <label className="admin-event-description">Event details<textarea name="description" rows="4" required placeholder="Describe the event and anything members should bring or knowâ€¦" /></label>
-            <button className="button button--primary" disabled={Boolean(busy)}>Publish and notify members</button>
+            <div className="admin-event-form__actions">
+              <button className="button button--primary" disabled={Boolean(busy)}>{editingEvent ? "Save update and notify members" : "Publish and notify members"}</button>
+              {editingEvent && <button type="button" className="button admin-event-cancel" onClick={() => setEditingEvent(null)}><X size={16} /> Cancel editing</button>}
+            </div>
           </form>
           <div className="admin-event-list">
-            {data.events?.map((event) => <article key={event._id}><CalendarClock /><span><strong>{event.title}</strong><small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small><small><MapPin /> {event.location}</small></span><button onClick={() => removeEvent(event._id)} aria-label={`Remove ${event.title}`}><Trash2 /></button></article>)}
+            {data.events?.map((event, index) => <article key={event._id}><CalendarClock /><span><strong>{index < 3 ? `Homepage card ${index + 1}: ` : ""}{event.title}</strong><small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small><small><MapPin /> {event.location}</small></span><div className="admin-event-list__actions"><button className="event-edit" onClick={() => editEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button><button onClick={() => removeEvent(event._id)} aria-label={`Remove ${event.title}`}><Trash2 /></button></div></article>)}
+            {!data.events?.length && <p className="empty-state">No calendar events yet. Publish three upcoming events to fill all homepage cards.</p>}
           </div>
         </section>
         <section className="admin-card admin-sermons">

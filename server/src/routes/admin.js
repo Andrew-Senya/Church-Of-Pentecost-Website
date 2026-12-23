@@ -21,7 +21,7 @@ router.get('/overview', async (_req, res) => {
     ChurchContent.findOne({ key: 'public' }).lean(), Member.countDocuments({ active: true }), MemberInquiry.countDocuments({ status: 'new' }),
     MemberInquiry.find().populate('member', 'fullName email phone').sort({ createdAt: -1 }).limit(100).lean(),
     PrayerRequest.find().sort({ createdAt: -1 }).limit(50).lean(), MemberMessage.find().sort({ publishedAt: -1 }).limit(30).lean(), Announcement.find().sort({ publishedAt: -1 }).limit(30).lean(),
-    ChurchEvent.find().sort({ startsAt: 1 }).limit(50).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
+    ChurchEvent.find({ startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(50).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
   ]);
   res.json({ content: content || { settings: {}, sermons: [] }, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
 });
@@ -56,6 +56,7 @@ router.post('/events', async (req, res) => {
   const formatted = new Intl.DateTimeFormat('en-GH', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(startsAt);
   const message = `${description}\nDate and time: ${formatted}\nLocation: ${location}`;
   const event = await ChurchEvent.create({ title, description, startsAt, location, published: true });
+  await MemberMessage.create({ title: `Upcoming event: ${title}`, body: message, category: 'event', recipients: [], published: true, publishedAt: new Date() });
   const delivery = await broadcastToMembers({ subject: `Upcoming event: ${title}`, message, kind: 'event', createdBy: req.member._id });
   event.notificationReport = delivery;
   event.notifiedAt = new Date();
@@ -63,10 +64,32 @@ router.post('/events', async (req, res) => {
   res.status(201).json({ event, delivery });
 });
 
+router.patch('/events/:id', async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const description = String(req.body?.description || '').trim();
+  const location = String(req.body?.location || '').trim();
+  const startsAtInput = String(req.body?.startsAt || '');
+  const startsAt = new Date(/Z$|[+-]\d{2}:\d{2}$/.test(startsAtInput) ? startsAtInput : `${startsAtInput}Z`);
+  if (!title || !description || !location || Number.isNaN(startsAt.getTime())) return res.status(400).json({ message: 'Event title, details, date, time and location are required.' });
+  const event = await ChurchEvent.findByIdAndUpdate(req.params.id, { title, description, startsAt, location, published: true }, { new: true, runValidators: true });
+  if (!event) return res.status(404).json({ message: 'Event was not found.' });
+  const formatted = new Intl.DateTimeFormat('en-GH', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Africa/Accra' }).format(startsAt);
+  const message = `${description}\nUpdated date and time: ${formatted}\nLocation: ${location}`;
+  await MemberMessage.create({ title: `Event updated: ${title}`, body: message, category: 'event', recipients: [], published: true, publishedAt: new Date() });
+  const delivery = await broadcastToMembers({ subject: `Event updated: ${title}`, message, kind: 'event', createdBy: req.member._id });
+  event.notificationReport = delivery;
+  event.notifiedAt = new Date();
+  await event.save();
+  res.json({ event, delivery });
+});
+
 router.delete('/events/:id', async (req, res) => {
   const event = await ChurchEvent.findByIdAndDelete(req.params.id);
   if (!event) return res.status(404).json({ message: 'Event was not found.' });
-  res.json({ message: 'Event removed.' });
+  const message = `${event.title} has been cancelled or removed from the church calendar.`;
+  await MemberMessage.create({ title: `Event cancelled: ${event.title}`, body: message, category: 'event', recipients: [], published: true, publishedAt: new Date() });
+  const delivery = await broadcastToMembers({ subject: `Event cancelled: ${event.title}`, message, kind: 'event', createdBy: req.member._id });
+  res.json({ message: 'Event removed and members notified.', delivery });
 });
 
 router.post('/announcements', async (req, res) => {

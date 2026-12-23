@@ -11,7 +11,7 @@ export function SermonCard({ sermon }) {
 export function EventCard({ event, index }) {
   return <article className="event-card">
     <div className={`event-card__art event-card__art--${index + 1}`}><CalendarDays /><span className="event-card__date"><strong>{event.day}</strong>{event.month}</span></div>
-    <div className="event-card__body"><h3>{event.title}</h3><p><Clock3 /> {event.time}</p><p><MapPin /> {event.location}</p><a href="/events">View event <ArrowRight /></a></div>
+    <div className="event-card__body"><h3>{event.title}</h3><p><Clock3 /> {event.time}</p><p><MapPin /> {event.location}</p><a href={event._id ? `/events#event-${event._id}` : '/events'}>View event <ArrowRight /></a></div>
   </article>;
 }
 

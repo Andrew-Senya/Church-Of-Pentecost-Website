@@ -166,3 +166,37 @@ h2 { font-size: clamp(2.35rem, 5vw, 4.8rem); }
 @keyframes loader-orbit { to { transform: rotate(360deg); } }
 @keyframes loader-glow { from { transform: scale(.86); opacity: .55; } to { transform: scale(1.15); opacity: 1; } }
 @media (max-width: 560px) { .site-loader__logo { width: 125px; }.site-loader__copy { margin-top: 25px; }.site-loader__copy p { letter-spacing: .08em; } }
+
+/* Live church calendar */
+.admin-event-help { margin: -8px 0 24px; color: var(--muted); font-size: .8rem; }
+.admin-event-form__actions { align-self: end; display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+.admin-event-form__actions .button { margin: 0; white-space: nowrap; }
+.admin-event-cancel { border: 1px solid var(--border); background: white; color: var(--ink); }
+.admin-event-list__actions { display: flex; gap: 8px; }
+.admin-event-list .event-edit { background: #efedff; color: var(--blue); }
+.admin-event-list .empty-state { padding-top: 20px; }
+.events-page { min-height: 100vh; background: var(--off); }
+.events-page__hero { position: relative; overflow: hidden; padding: 185px 0 95px; color: white; background: radial-gradient(circle at 82% 30%, rgba(255,240,0,.18), transparent 22%), linear-gradient(125deg, var(--deep), var(--blue)); }
+.events-page__hero::after { content: ''; position: absolute; width: 420px; height: 420px; right: -110px; bottom: -270px; border: 70px solid rgba(255,255,255,.06); border-radius: 50%; }
+.events-page__hero .container { position: relative; z-index: 1; }
+.events-page__hero h1 { max-width: 850px; margin: 12px 0 20px; font-size: clamp(3rem, 7vw, 6rem); }
+.events-page__hero p:last-child { max-width: 680px; margin: 0; color: rgba(255,255,255,.72); font-size: 1.02rem; }
+.events-page__calendar { min-height: 420px; }
+.events-page__list { display: grid; gap: 22px; }
+.calendar-event { display: grid; grid-template-columns: 105px 1fr auto; gap: 28px; align-items: center; scroll-margin-top: 110px; padding: 30px; border: 1px solid var(--border); border-radius: var(--radius); background: white; box-shadow: 0 12px 38px rgba(8,0,94,.06); }
+.calendar-event__date { min-height: 105px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--deep); border-radius: 18px; background: var(--yellow); text-transform: uppercase; }
+.calendar-event__date strong { font-family: var(--serif); font-size: 2.45rem; line-height: .9; }
+.calendar-event__date span { margin-top: 5px; font-size: .72rem; font-weight: 850; letter-spacing: .12em; }
+.calendar-event__date small { margin-top: 3px; font-size: .58rem; font-weight: 750; }
+.calendar-event__content h2 { margin: 0 0 8px; font-size: 1.75rem; }
+.calendar-event__content > p { margin: 0 0 16px; color: var(--muted); }
+.calendar-event__meta { display: flex; flex-wrap: wrap; gap: 10px 25px; color: var(--muted); font-size: .75rem; }
+.calendar-event__meta span { display: flex; align-items: center; gap: 7px; }
+.calendar-event__meta svg { width: 15px; color: var(--blue); }
+.calendar-event > .button { white-space: nowrap; }
+.events-page__empty { padding: 55px 25px; text-align: center; color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius); background: white; }
+.events-page__empty > svg { width: 42px; height: 42px; color: var(--blue); }
+.events-page__empty h2 { margin: 14px 0 5px; }
+.events-page__empty p { margin: 0; }
+@media (max-width: 900px) { .calendar-event { grid-template-columns: 90px 1fr; }.calendar-event > .button { grid-column: 2; justify-self: start; }.admin-event-form__actions { flex-direction: column; align-items: stretch; } }
+@media (max-width: 560px) { .events-page__hero { padding: 145px 0 70px; }.events-page__hero h1 { font-size: 3rem; }.calendar-event { grid-template-columns: 70px 1fr; gap: 17px; padding: 20px; }.calendar-event__date { min-height: 82px; border-radius: 13px; }.calendar-event__date strong { font-size: 1.85rem; }.calendar-event__content h2 { font-size: 1.4rem; }.calendar-event__content > p, .calendar-event__meta { font-size: .7rem; }.calendar-event > .button { grid-column: 1 / 3; width: 100%; }.admin-event-form__actions { margin-bottom: 0; } }
