@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import MemberMessage from '../models/MemberMessage.js';
 import Contribution from '../models/Contribution.js';
 import { requireMember } from '../middleware/auth.js';
-import MemberInquiry from '../models/MemberInquiry.js';
+import MemberInquiry, { readInquiry } from '../models/MemberInquiry.js';
 import ChurchContent from '../models/ChurchContent.js';
 import { cloudinaryConfigured, sermonDownloadUrl } from '../config/cloudinary.js';
 
@@ -71,12 +71,15 @@ router.get('/inquiries', async (req, res) => {
   res.json({ inquiries });
 });
 
-router.post('/inquiries', async (req, res) => {
-  const subject = String(req.body?.subject || '').trim();
-  const message = String(req.body?.message || '').trim();
-  if (!subject || !message) return res.status(400).json({ message: 'Subject and message are required.' });
-  const inquiry = await MemberInquiry.create({ member: req.member._id, subject, message });
-  res.status(201).json({ inquiry });
+router.post('/inquiries', async (req, res, next) => {
+  const { subject, message, error } = readInquiry(req.body);
+  if (error) return res.status(400).json({ message: error });
+  try {
+    const inquiry = await MemberInquiry.create({ member: req.member._id, subject, message });
+    return res.status(201).json({ inquiry });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.post('/payments/initialize', async (req, res) => {

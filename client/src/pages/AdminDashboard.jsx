@@ -577,8 +577,8 @@ export default function AdminDashboard() {
           <header>
             <MessageSquareText />
             <div>
-              <small>Member care</small>
-              <h2>Messages from members</h2>
+              <small>Church inbox</small>
+              <h2>Messages from members and visitors</h2>
             </div>
           </header>
           {data.inquiries?.length ? (
@@ -590,9 +590,16 @@ export default function AdminDashboard() {
                 <div>
                   <span className="message-item__tag">{item.status}</span>
                   <h3>{item.subject}</h3>
-                  <p>{item.message}</p>
+                  <p className="admin-inquiry-message">{item.message}</p>
                   <small>
-                    {item.member?.fullName} · {item.member?.email} ·{" "}
+                    {item.member?.fullName || item.visitor?.name || "Sender unavailable"}
+                    {item.visitor && " (Visitor)"}
+                    {(item.member?.email || item.visitor?.email) && (
+                      <> · <a className="admin-inquiry-email" href={`mailto:${encodeURIComponent(item.member?.email || item.visitor.email)}`}>
+                        {item.member?.email || item.visitor.email}
+                      </a></>
+                    )}
+                    {" · "}
                     {new Date(item.createdAt).toLocaleDateString("en-GB")}
                   </small>
                 </div>
@@ -611,7 +618,7 @@ export default function AdminDashboard() {
               </article>
             ))
           ) : (
-            <p className="empty-state">No member messages yet.</p>
+            <p className="empty-state">No messages from members or visitors yet.</p>
           )}
         </section>
         <section className="admin-card admin-inbox">

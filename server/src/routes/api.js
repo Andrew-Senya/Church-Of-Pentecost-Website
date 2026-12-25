@@ -5,6 +5,7 @@ import PrayerRequest from '../models/PrayerRequest.js';
 import Announcement from '../models/Announcement.js';
 import { getCurrentScripture } from '../services/scripture.js';
 import ChurchEvent from '../models/ChurchEvent.js';
+import MemberInquiry, { readInquiry } from '../models/MemberInquiry.js';
 import { buildChurchCalendar } from '../services/churchCalendar.js';
 
 const router = Router();
@@ -74,6 +75,30 @@ router.get('/content', async (_req, res, next) => {
     next(error);
   }
 });
+router.post('/contact', async (req, res, next) => {
+  // The hidden website field catches automated submissions without adding a step for visitors.
+  if (req.body?.website) return res.status(201).json({ message: 'Your message was sent to the church team.' });
+
+  const { subject, message, error } = readInquiry(req.body);
+  if (error) return res.status(400).json({ message: error });
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!name || name.length > 120) return res.status(400).json({ message: 'Enter your name using up to 120 characters.' });
+  if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) {
+    return res.status(400).json({ message: 'Enter a valid email so the church team can reply.' });
+  }
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ message: 'Messages are temporarily unavailable. Please try again shortly.' });
+  }
+
+  try {
+    await MemberInquiry.create({ visitor: { name, email }, subject, message });
+    return res.status(201).json({ message: 'Your message was sent to the church team.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/prayer', async (req, res) => {
   const { name, email = '', message, private: privateRequest = false } = req.body || {};
   if (!name?.trim() || !message?.trim()) return res.status(400).json({ message: 'Name and prayer request are required.' });
