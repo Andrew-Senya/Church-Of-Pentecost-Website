@@ -1,11 +1,11 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { ArrowRight, CalendarDays, HeartHandshake, MapPin, Navigation, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { gooeyToast } from 'goey-toast';
+import ChurchMap from '../components/ChurchMap';
 import { useAuth } from '../context/AuthContext';
 import './contact.css';
 
-const ChurchMap = lazy(() => import('../components/ChurchMap'));
 const churchAddress = 'Pentecost Junction, Feyiase, Ashanti Region, Ghana';
 const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(churchAddress)}`;
 
@@ -80,9 +80,7 @@ export default function ContactPage() {
               <h2>Find us at Pentecost Junction</h2>
               <p className="contact-location"><MapPin size={19} aria-hidden="true" /> {churchAddress}</p>
             </div>
-            <Suspense fallback={<div className="contact-map__shell" role="status">Loading the area map…</div>}>
-              <ChurchMap />
-            </Suspense>
+            <ChurchMap />
             <div className="contact-card__directions">
               <p>The map shows the Feyiase area. Directions use the Pentecost Junction address.</p>
               <a className="button button--primary" href={directionsUrl} target="_blank" rel="noreferrer">

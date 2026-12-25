@@ -23,6 +23,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       connectSrc: ["'self'", 'https://tiles.openfreemap.org'],
+      frameSrc: ['https://www.openstreetmap.org'],
       workerSrc: ["'self'"],
     },
   },

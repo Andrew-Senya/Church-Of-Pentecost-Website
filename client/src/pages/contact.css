@@ -108,8 +108,10 @@
   border-block: 1px solid var(--border);
 }
 
-.contact-map__canvas { position: absolute; inset: 0; }
-.contact-map__notice { position: relative; margin: 0 16px; padding: 9px 13px; border-radius: 8px; background: white; font-size: .84rem; }
+.contact-map__canvas, .contact-map__embed { position: absolute; inset: 0; }
+.contact-map__embed { width: 100%; height: 100%; border: 0; }
+.contact-map__canvas--pending { opacity: 0; pointer-events: none; }
+.contact-map__notice { position: absolute; right: 12px; top: 12px; max-width: calc(100% - 64px); margin: 0; padding: 8px 12px; border-radius: 8px; background: white; font-size: .8rem; }
 .contact-map__tools {
   position: absolute;
   left: 12px;
@@ -133,7 +135,7 @@
   cursor: pointer;
 }
 
-.contact-map__tools button[aria-pressed="true"] { background: var(--deep); color: white; }
+.contact-map__tools button:disabled { cursor: wait; }
 .contact-map__shell .maplibregl-ctrl-attrib { font-size: 10px; }
 
 .contact-welcome { padding: 46px 0; background: var(--deep); color: white; }
