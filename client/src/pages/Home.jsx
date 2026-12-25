@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bell, BookOpen, CalendarCheck, Clock3, Heart, MapPin, MessageCircleHeart, Navigation, Radio, Send } from 'lucide-react';
 import VideoHero from '../components/VideoHero';
+import LiveStatus from '../components/LiveStatus';
 import SectionHeading from '../components/SectionHeading';
 import { EventCard, GivingCard, SermonCard } from '../components/Cards';
 import { fallbackContent, giving, values } from '../data/content';
 import { gooeyToast } from 'goey-toast';
+import { useLiveService } from '../hooks/useLiveService';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
 export default function Home() {
+  const { service } = useLiveService();
   const [content, setContent] = useState(fallbackContent);
   const [upcomingEvents, setUpcomingEvents] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
@@ -33,7 +36,7 @@ export default function Home() {
   };
 
   return <main>
-    <VideoHero />
+    <VideoHero service={service} />
     <section className="service-bar" id="visit"><div className="container service-bar__inner">
       <div className="service-bar__title"><CalendarCheck /><span><small>{content.settings.serviceName}</small><strong>{content.settings.serviceTime}</strong></span></div>
       <div className="service-bar__detail"><MapPin /><span><small>Church location</small><strong>{content.settings.location}</strong></span></div>
@@ -67,7 +70,15 @@ export default function Home() {
 
     <section className="programmes"><div className="container programmes__grid"><div className="programmes__intro"><p className="eyebrow eyebrow--light"><span /> Weekly rhythm</p><h2>Grow through every season.</h2><p>Our programmes create space to worship, learn, pray and build meaningful community.</p></div><div className="programme-list"><div><BookOpen /><span><strong>Word & discipleship</strong><small>Schedule managed by the church office</small></span></div><div><Heart /><span><strong>Prayer gathering</strong><small>Schedule managed by the church office</small></span></div><div><MessageCircleHeart /><span><strong>Family fellowship</strong><small>Schedule managed by the church office</small></span></div></div></div></section>
 
-    <section className="section live-callout"><div className="container live-callout__inner"><div className="live-callout__icon"><Radio /></div><div><p className="eyebrow"><span /> Worship online</p><h2>Church is wherever you are.</h2><p>Join the Feyiase English Assembly family live and experience worship, prayer and the Word together.</p></div><a href="/live" className="button button--red"><span className="live-dot" /> Watch live service</a></div></section>
+    <section className="section live-callout"><div className="container live-callout__inner">
+      <div className="live-callout__icon"><Radio aria-hidden="true" /></div>
+      <div>
+        {service?.isLive ? <div role="status"><LiveStatus isLive /></div> : <p className="eyebrow"><span /> Worship online</p>}
+        <h2>{service?.isLive ? service.title : 'Church is wherever you are.'}</h2>
+        <p>Join the Feyiase English Assembly family for worship, prayer and the Word.</p>
+      </div>
+      <Link to="/live" className={`button ${service?.isLive ? 'button--red' : 'button--primary'}`}>{service?.isLive ? 'Watch live service' : 'Live service page'}</Link>
+    </div></section>
 
     <section className="section giving"><div className="container"><SectionHeading eyebrow="A generous life" title="Giving is an expression of faith." copy="Your generosity supports ministry, mission and practical care in our community." light center /><div className="giving__grid">{giving.map(item => <GivingCard item={item} key={item.title} />)}</div><p className="giving__secure">Secure payments powered by Paystack when ministry payment keys are connected.</p></div></section>
 

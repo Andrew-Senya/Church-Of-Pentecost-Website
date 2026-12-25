@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 const notificationLogSchema = new mongoose.Schema({
-  kind: { type: String, enum: ['announcement', 'news', 'event', 'pastoral'], required: true },
+  kind: { type: String, enum: ['announcement', 'news', 'event', 'pastoral', 'live'], required: true },
   subject: { type: String, required: true },
   email: { type: mongoose.Schema.Types.Mixed },
   sms: { type: mongoose.Schema.Types.Mixed },

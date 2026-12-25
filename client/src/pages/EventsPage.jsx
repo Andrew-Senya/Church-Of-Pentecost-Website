@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Clock3, MapPin, Navigation, Pencil } from 'lucide-react';
+import { CalendarDays, CirclePlay, Clock3, MapPin, Navigation, Pencil } from 'lucide-react';
 import { gooeyToast } from 'goey-toast';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import LiveStatus from '../components/LiveStatus';
+import { useLiveService } from '../hooks/useLiveService';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const timeZone = 'Africa/Accra';
 
 export default function EventsPage() {
   const { member } = useAuth();
+  const { service } = useLiveService();
   const [events, setEvents] = useState([]);
   const [calendarPage, setCalendarPage] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -60,6 +63,12 @@ export default function EventsPage() {
       </section>
       <section className="section events-page__calendar">
         <div className="container">
+          {service?.isLive && (
+            <div className="live-calendar-banner">
+              <div role="status"><LiveStatus isLive /><h2>{service.title}</h2></div>
+              <Link to="/live" className="button button--red"><CirclePlay size={18} aria-hidden="true" /> Watch Live</Link>
+            </div>
+          )}
           {loading && <p className="events-page__empty" role="status">Loading the church calendar…</p>}
           {loadError && <p className="events-page__empty" role="status">{loadError}</p>}
           {!loading && !loadError && !events.length && <div className="events-page__empty"><CalendarDays /><h2>New events are coming soon.</h2><p>Every event published by the church administration team will appear here.</p></div>}

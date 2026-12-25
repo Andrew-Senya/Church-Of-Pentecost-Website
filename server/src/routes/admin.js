@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import { requireAdmin, requireMember } from '../middleware/auth.js';
 import ChurchContent, { defaultCalendarPage, defaultSermonsPage } from '../models/ChurchContent.js';
@@ -10,6 +11,7 @@ import Announcement from '../models/Announcement.js';
 import ChurchEvent from '../models/ChurchEvent.js';
 import NotificationLog from '../models/NotificationLog.js';
 import { broadcastToMembers, notifyMember } from '../services/memberNotifications.js';
+import { liveNoticeLink, readLiveDetails } from '../services/liveService.js';
 import cloudinary, { cloudinaryConfigured, sermonThumbnail, uploadSermon, uploadSermonDownload } from '../config/cloudinary.js';
 
 const router = Router();
@@ -114,6 +116,82 @@ router.get('/overview', async (_req, res) => {
   const calendarPage = { ...defaultCalendarPage, ...content?.calendarPage };
   const sermonsPage = { ...defaultSermonsPage, ...content?.sermonsPage };
   res.json({ content: content || { settings: {}, sermons: [] }, calendarPage, sermonsPage, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
+});
+
+router.post('/live/start', async (req, res, next) => {
+  const details = readLiveDetails(req.body);
+  if (details.error) return res.status(400).json({ message: details.error });
+  const watchUrl = liveNoticeLink(details.streamUrl);
+  const smsMessage = `Pentecost Feyiase is live. Watch: ${watchUrl}`;
+  if (smsMessage.length > 459) return res.status(400).json({ message: 'Use a shorter broadcast link so the full address can fit in the SMS.' });
+
+  const broadcast = {
+    ...details,
+    isLive: true,
+    broadcastId: randomUUID(),
+    startedAt: new Date(),
+    alertStatus: 'sending',
+  };
+  try {
+    await ChurchContent.updateOne({ key: 'public' }, { $setOnInsert: { key: 'public' } }, { upsert: true });
+    const content = await ChurchContent.findOneAndUpdate(
+      { key: 'public', 'liveService.isLive': { $ne: true } },
+      { $set: { liveService: broadcast } },
+      { new: true, runValidators: true },
+    );
+    if (!content) return res.status(409).json({ message: 'A service is already live. Save stream details or end it before starting another.' });
+  } catch (error) {
+    return next(error);
+  }
+
+  const subject = 'Live now at Pentecost Feyiase';
+  const message = `${broadcast.title} is live. Join the service here:\n${watchUrl}`;
+  const [external, inbox] = await Promise.allSettled([
+    broadcastToMembers({ subject, message, smsMessage, kind: 'live', createdBy: req.member._id }),
+    MemberMessage.create({ title: subject, body: message, category: 'event', recipients: [], publishedAt: broadcast.startedAt }),
+  ]);
+  const result = {
+    alertStatus: external.status === 'fulfilled' ? 'checked' : 'unverified',
+    delivery: external.status === 'fulfilled' ? { ...external.value, dashboard: inbox.status === 'fulfilled' } : null,
+  };
+  try {
+    await ChurchContent.updateOne(
+      { key: 'public', 'liveService.broadcastId': broadcast.broadcastId },
+      { $set: { 'liveService.alertStatus': result.alertStatus, 'liveService.delivery': result.delivery } },
+    );
+  } catch {
+    console.warn('Could not save the live service delivery report.');
+  }
+  return res.status(201).json({ liveService: { ...broadcast, ...result } });
+});
+
+router.patch('/live', async (req, res, next) => {
+  const details = readLiveDetails(req.body);
+  if (details.error) return res.status(400).json({ message: details.error });
+  try {
+    const content = await ChurchContent.findOneAndUpdate(
+      { key: 'public', 'liveService.isLive': true },
+      { $set: { 'liveService.title': details.title, 'liveService.streamUrl': details.streamUrl, 'liveService.embedUrl': details.embedUrl } },
+      { new: true, runValidators: true },
+    );
+    if (!content) return res.status(409).json({ message: 'There is no live service to update.' });
+    return res.json({ liveService: content.liveService });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/live/end', async (_req, res, next) => {
+  try {
+    const content = await ChurchContent.findOneAndUpdate(
+      { key: 'public', 'liveService.isLive': true },
+      { $set: { 'liveService.isLive': false, 'liveService.endedAt': new Date() } },
+      { new: true },
+    );
+    return res.json({ liveService: content?.liveService || { isLive: false } });
+  } catch (error) {
+    next(error);
+  }
 });
 
 const updatePageText = field => async (req, res, next) => {

@@ -16,6 +16,7 @@ import SiteLoader from './components/SiteLoader';
 import EventsPage from './pages/EventsPage';
 import SermonsPage from './pages/SermonsPage';
 import ContactPage from './pages/ContactPage';
+import LivePage from './pages/LivePage';
 
 export default function App() {
   const reduceMotion = useReducedMotion();
@@ -45,7 +46,7 @@ export default function App() {
         <Route path="/about" element={<AboutPage />} />
         <Route path="/sermons" element={<SermonsPage />} />
         <Route path="/events" element={<EventsPage />} />
-        <Route path="/live" element={<SimplePage eyebrow="Join from anywhere" title="Live worship" copy="When a service is live, the stream will be available on this page." />} />
+        <Route path="/live" element={<LivePage />} />
         <Route path="/give" element={<Give />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/login" element={<AuthPage mode="login" />} />

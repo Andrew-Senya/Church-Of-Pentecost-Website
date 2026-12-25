@@ -25,6 +25,21 @@ const fallback = {
 };
 
 router.get('/health', (_req, res) => res.json({ ok: true, database: mongoose.connection.readyState === 1 }));
+router.get('/live', async (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ message: 'Live service status is temporarily unavailable.' });
+  }
+  try {
+    const content = await ChurchContent.findOne({ key: 'public' }).select('liveService').lean();
+    const service = content?.liveService;
+    if (!service?.isLive) return res.json({ isLive: false });
+    const { title, streamUrl, embedUrl, startedAt } = service;
+    return res.json({ isLive: true, title, streamUrl, embedUrl, startedAt });
+  } catch (error) {
+    next(error);
+  }
+});
 router.get('/announcements', async (_req, res) => {
   const announcements = mongoose.connection.readyState === 1 ? await Announcement.find({ published: true }).sort({ publishedAt: -1 }).limit(10).lean() : [];
   res.json({ announcements });
@@ -60,7 +75,7 @@ router.get('/content', async (_req, res, next) => {
   res.set('Cache-Control', 'no-cache');
   try {
     if (mongoose.connection.readyState !== 1) return res.json(fallback);
-    const content = await ChurchContent.findOne({ key: 'public' }).lean();
+    const content = await ChurchContent.findOne({ key: 'public' }).select('-liveService').lean();
     if (!content) return res.json(fallback);
     return res.json({
       ...content,

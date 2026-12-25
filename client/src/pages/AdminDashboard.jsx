@@ -9,6 +9,7 @@ import {
   MapPin,
   MessageSquareText,
   Pencil,
+  Radio,
   ShieldCheck,
   Trash2,
   UsersRound,
@@ -16,6 +17,26 @@ import {
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import { useAuth } from "../context/AuthContext";
+import LiveStatus from "../components/LiveStatus";
+
+function liveDeliverySummary(service) {
+  if (!service?.alertStatus) return "";
+  if (service.alertStatus === "sending") return "Sending member alerts…";
+  const report = service.delivery;
+  if (!report) return "Member alert delivery could not be verified.";
+  if (!report.members) return "There were no active members to notify.";
+
+  const email = report.email.configured
+    ? `Email provider accepted ${report.email.sent} of ${report.email.attempted}.`
+    : "Email delivery is not configured.";
+  const sms = report.sms.configured
+    ? `${report.sms.sandbox ? "SMS sandbox" : "SMS provider"} accepted ${report.sms.sent} of ${report.sms.attempted}.${report.sms.sandbox ? " Test mode is active." : ""}`
+    : "SMS delivery is not configured.";
+  const noPhone = report.membersWithoutValidPhone
+    ? ` ${report.membersWithoutValidPhone} member(s) skipped for missing or invalid phone numbers.`
+    : "";
+  return `${email} ${sms}${noPhone}`;
+}
 
 function PageTextForm({ page, onSubmit, busy }) {
   return (
@@ -114,7 +135,7 @@ export default function AdminDashboard() {
     load();
   }, []);
   useEffect(() => {
-    if (hash !== "#admin-calendar" && hash !== "#admin-sermons") return;
+    if (!["#admin-calendar", "#admin-sermons", "#admin-live"].includes(hash)) return;
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" });
     });
@@ -172,6 +193,42 @@ export default function AdminDashboard() {
     });
     setData(previous => ({ ...previous, calendarPage }));
     gooeyToast.success("Events page updated");
+  };
+  const live = data.content?.liveService;
+  const saveLiveService = async (form) => {
+    const alreadyLive = Boolean(live?.isLive);
+    const { liveService } = await request(alreadyLive ? "/admin/live" : "/admin/live/start", {
+      method: alreadyLive ? "PATCH" : "POST",
+      body: JSON.stringify(Object.fromEntries(form)),
+    });
+    setData(previous => ({ ...previous, content: { ...previous.content, liveService } }));
+
+    if (alreadyLive) {
+      gooeyToast.success("Live broadcast details updated");
+      return;
+    }
+    const description = liveDeliverySummary(liveService);
+    const report = liveService.delivery;
+    if (!report || !report.email.configured || !report.sms.configured || report.sms.sandbox ||
+      report.email.failed || report.sms.failed || !report.members || report.membersWithoutValidPhone) {
+      gooeyToast.warning("You are live. Check member alert results.", { description });
+    } else {
+      gooeyToast.success("You are live", { description });
+    }
+  };
+
+  const endLiveService = async () => {
+    setBusy("endLiveService");
+    try {
+      const { liveService } = await request("/admin/live/end", { method: "POST" });
+      setData(previous => ({ ...previous, content: { ...previous.content, liveService } }));
+      gooeyToast.success("Live service ended");
+      await load();
+    } catch (error) {
+      gooeyToast.error("Could not end the live service", { description: error.message });
+    } finally {
+      setBusy("");
+    }
   };
   const saveSermonsPage = async (form) => {
     const { sermonsPage } = await request("/admin/sermons-page", {
@@ -321,6 +378,7 @@ export default function AdminDashboard() {
             Update the congregation, publish sermons and respond to members.
           </p>
           <div className="admin-hero__actions">
+            <a className="button button--yellow" href="#admin-live">Manage live service</a>
             <a className="button button--yellow" href="#admin-calendar">Manage Events page</a>
             <a className="button button--yellow" href="#admin-sermons">Manage Sermons page</a>
           </div>
@@ -436,6 +494,28 @@ export default function AdminDashboard() {
             </form>
           </section>
         </div>
+        <section id="admin-live" className="admin-card admin-live">
+          <header>
+            <Radio />
+            <h2>Manage live service</h2>
+            <div className="admin-live__header-status"><LiveStatus isLive={Boolean(live?.isLive)} /></div>
+          </header>
+          <p>Start streaming on your platform first. Going live here updates the homepage and Events page and sends email and SMS alerts to active members.</p>
+          <form key={JSON.stringify([live?.isLive, live?.title, live?.streamUrl])} onSubmit={submit(saveLiveService)}>
+            <label>Service title<input name="title" maxLength={100} required defaultValue={live?.isLive ? live.title : "Sunday worship service"} /></label>
+            <label>Public broadcast link
+              <input name="streamUrl" type="url" maxLength={2000} placeholder="Paste the HTTPS link to the broadcast" required defaultValue={live?.isLive ? live.streamUrl : ""} />
+            </label>
+            <div className="live-links">
+              <button className="button button--primary" disabled={Boolean(busy)}>
+                {busy === "saveLiveService" ? "Saving…" : live?.isLive ? "Save broadcast details" : "Go live and notify members"}
+              </button>
+              {live?.isLive && <button className="button button--red" type="button" onClick={endLiveService} disabled={Boolean(busy)}>End live service</button>}
+              <Link className="text-link" to="/live">View live service page</Link>
+            </div>
+          </form>
+          {liveDeliverySummary(live) && <p className="admin-live__feedback" role="status">{liveDeliverySummary(live)}</p>}
+        </section>
         <section id="admin-calendar" className="admin-card admin-events">
           <header>
             <CalendarClock />

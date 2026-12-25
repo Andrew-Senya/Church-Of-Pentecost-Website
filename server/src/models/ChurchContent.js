@@ -20,6 +20,17 @@ const churchContentSchema = new mongoose.Schema({
     title: { type: String, default: defaultSermonsPage.title, trim: true, maxlength: 100 },
     introduction: { type: String, default: defaultSermonsPage.introduction, trim: true, maxlength: 500 },
   },
+  liveService: {
+    isLive: { type: Boolean, default: false },
+    broadcastId: String,
+    title: { type: String, maxlength: 100 },
+    streamUrl: String,
+    embedUrl: String,
+    startedAt: Date,
+    endedAt: Date,
+    alertStatus: { type: String, enum: ['sending', 'checked', 'unverified'] },
+    delivery: mongoose.Schema.Types.Mixed,
+  },
   settings: {
     serviceName: { type: String, default: 'Next worship service' },
     serviceTime: { type: String, default: 'Schedule to be confirmed' },
