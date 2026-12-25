@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Bell, BookOpen, CalendarCheck, Clock3, Heart, MapPin, MessageCircleHeart, Navigation, Radio, Send } from 'lucide-react';
 import VideoHero from '../components/VideoHero';
 import SectionHeading from '../components/SectionHeading';
@@ -50,7 +51,17 @@ export default function Home() {
       <div className="values__grid">{values.map(([number, title, copy]) => <article key={number} className="value-card"><span>{number}</span><h3>{title}</h3><p>{copy}</p></article>)}</div>
     </div></section>
 
-    <section className="section sermons"><div className="container"><div className="section-top"><SectionHeading eyebrow="Latest messages" title="Truth for everyday life." /><a className="text-link" href="/sermons">Browse all sermons <ArrowRight /></a></div><div className="cards-grid">{content.sermons.map((s, i) => <SermonCard sermon={s} key={i} />)}</div></div></section>
+    <section className="section sermons">
+      <div className="container">
+        <div className="section-top">
+          <SectionHeading eyebrow="Latest messages" title="Truth for everyday life." />
+          <Link className="text-link" to="/sermons">Browse all sermons <ArrowRight /></Link>
+        </div>
+        <div className="cards-grid">
+          {content.sermons.map(sermon => <SermonCard sermon={sermon} key={sermon._id || sermon.title} />)}
+        </div>
+      </div>
+    </section>
 
     <section className="section events"><div className="container"><div className="section-top"><SectionHeading eyebrow="Gather with us" title="There is always something happening." /><a className="text-link" href="/events">View church calendar <ArrowRight /></a></div><div className="events-grid">{(upcomingEvents.length ? upcomingEvents : content.events).slice(0, 3).map((event, i) => <EventCard event={event} index={i} key={event._id || i} />)}</div></div></section>
 

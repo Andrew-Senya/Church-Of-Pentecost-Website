@@ -17,6 +17,16 @@ import {
 import { gooeyToast } from "goey-toast";
 import { useAuth } from "../context/AuthContext";
 
+function PageTextForm({ page, onSubmit, busy }) {
+  return (
+    <form className="admin-page-text" key={JSON.stringify(page)} onSubmit={onSubmit}>
+      <label>Page heading<input name="title" required maxLength={100} defaultValue={page?.title} /></label>
+      <label>Introduction<textarea name="introduction" required maxLength={500} rows="3" defaultValue={page?.introduction} /></label>
+      <button className="button button--primary" disabled={Boolean(busy) || !page}>Save page text</button>
+    </form>
+  );
+}
+
 export default function AdminDashboard() {
   const { request } = useAuth();
   const { hash } = useLocation();
@@ -30,6 +40,7 @@ export default function AdminDashboard() {
   });
   const [busy, setBusy] = useState("");
   const [editingEvent, setEditingEvent] = useState(null);
+  const [editingSermon, setEditingSermon] = useState(null);
   const load = () =>
     request("/admin/overview")
       .then(setData)
@@ -42,9 +53,9 @@ export default function AdminDashboard() {
     load();
   }, []);
   useEffect(() => {
-    if (hash !== "#admin-calendar") return;
+    if (hash !== "#admin-calendar" && hash !== "#admin-sermons") return;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById("admin-calendar")?.scrollIntoView({ behavior: "instant" });
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [hash]);
@@ -53,6 +64,12 @@ export default function AdminDashboard() {
     const form = document.getElementById("admin-event-form");
     form?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [editingEvent]);
+  useEffect(() => {
+    if (!editingSermon) return;
+    const form = document.getElementById("admin-sermon-form");
+    form?.scrollIntoView({ block: "center" });
+    form?.elements.namedItem("title")?.focus({ preventScroll: true });
+  }, [editingSermon]);
   const submit = (handler) => async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -95,6 +112,14 @@ export default function AdminDashboard() {
     setData(previous => ({ ...previous, calendarPage }));
     gooeyToast.success("Events page updated");
   };
+  const saveSermonsPage = async (form) => {
+    const { sermonsPage } = await request("/admin/sermons-page", {
+      method: "PUT",
+      body: JSON.stringify(Object.fromEntries(form)),
+    });
+    setData(previous => ({ ...previous, sermonsPage }));
+    gooeyToast.success("Sermons page updated");
+  };
   const saveEvent = async (form) => {
     const updating = Boolean(editingEvent?._id);
     const result = await request(updating ? `/admin/events/${editingEvent._id}` : "/admin/events", { method: updating ? "PATCH" : "POST", body: JSON.stringify(Object.fromEntries(form)) });
@@ -104,7 +129,16 @@ export default function AdminDashboard() {
     if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning(`Event ${updating ? "updated" : "published"}; external delivery is not configured`, { description: "The update is available on the website and member dashboards. Add Resend and Arkesel credentials for email and SMS." });
     else gooeyToast.success(`Event ${updating ? "updated" : "published"} and members notified`, { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery. ${result.delivery?.membersWithoutValidPhone || 0} invalid or missing phone numbers skipped.` });
   };
-  const uploadSermon = async (form) => {
+  const saveSermon = async (form) => {
+    if (editingSermon) {
+      await request(`/admin/sermons/${editingSermon._id}`, {
+        method: "PATCH",
+        body: JSON.stringify(Object.fromEntries(form)),
+      });
+      setEditingSermon(null);
+      gooeyToast.success("Sermon details updated");
+      return;
+    }
     await request("/admin/sermons", { method: "POST", body: form });
     gooeyToast.success("Sermon published", {
       description:
@@ -165,14 +199,18 @@ export default function AdminDashboard() {
   };
   const removeSermon = async (id) => {
     if (!window.confirm("Remove this sermon and its Cloudinary video?")) return;
+    setBusy("removeSermon");
     try {
       await request(`/admin/sermons/${id}`, { method: "DELETE" });
+      if (editingSermon?._id === id) setEditingSermon(null);
       await load();
       gooeyToast.success("Sermon removed");
     } catch (error) {
       gooeyToast.error("Sermon could not be removed", {
         description: error.message,
       });
+    } finally {
+      setBusy("");
     }
   };
   const removeEvent = async (event) => {
@@ -195,6 +233,7 @@ export default function AdminDashboard() {
     }
   };
   const settings = data.content?.settings || {};
+  const legacySermonDate = editingSermon?.date && !/^\d{4}-\d{2}-\d{2}$/.test(editingSermon.date);
 
   return (
     <main className="admin-page">
@@ -207,7 +246,10 @@ export default function AdminDashboard() {
           <p>
             Update the congregation, publish sermons and respond to members.
           </p>
-          <a className="button button--yellow" href="#admin-calendar">Manage Events page</a>
+          <div className="admin-hero__actions">
+            <a className="button button--yellow" href="#admin-calendar">Manage Events page</a>
+            <a className="button button--yellow" href="#admin-sermons">Manage Sermons page</a>
+          </div>
         </div>
       </section>
       <div className="container admin-content">
@@ -327,15 +369,11 @@ export default function AdminDashboard() {
               <h2>Manage Events page</h2>
             </div>
           </header>
-          <div className="admin-calendar__links">
+          <div className="admin-page-links">
             <Link className="text-link" to="/events">View Events page</Link>
             <a className="text-link" href="#admin-service-form">Edit Sunday worship schedule</a>
           </div>
-          <form className="admin-calendar__intro" key={JSON.stringify(data.calendarPage)} onSubmit={submit(saveCalendarPage)}>
-            <label>Page heading<input name="title" required maxLength={100} defaultValue={data.calendarPage?.title} /></label>
-            <label>Introduction<textarea name="introduction" required maxLength={500} rows="3" defaultValue={data.calendarPage?.introduction} /></label>
-            <button className="button button--primary" disabled={Boolean(busy) || !data.calendarPage}>Save page text</button>
-          </form>
+          <PageTextForm page={data.calendarPage} onSubmit={submit(saveCalendarPage)} busy={busy} />
           <h3>{editingEvent ? "Update calendar event" : "Publish a calendar event"}</h3>
           <p className="admin-event-help">Published events appear on the Events page. The next three upcoming events also appear on the homepage.</p>
           <form id="admin-event-form" key={editingEvent?._id || "new-event"} className="admin-event-form" onSubmit={submit(saveEvent)}>
@@ -375,45 +413,54 @@ export default function AdminDashboard() {
             {!data.events?.length && <p className="empty-state">No calendar events yet. Publish three upcoming events to fill all homepage cards.</p>}
           </div>
         </section>
-        <section className="admin-card admin-sermons">
+        <section className="admin-card admin-sermons" id="admin-sermons">
           <header>
             <CloudUpload />
             <div>
-              <small>Cloudinary media library</small>
-              <h2>Publish latest sermon</h2>
+              <h2>Manage Sermons page</h2>
             </div>
           </header>
-          <form className="admin-sermon-form" onSubmit={submit(uploadSermon)}>
+          <div className="admin-page-links"><Link className="text-link" to="/sermons">View Sermons page</Link></div>
+          <PageTextForm page={data.sermonsPage} onSubmit={submit(saveSermonsPage)} busy={busy} />
+          <h3>{editingSermon ? "Edit sermon details" : "Publish a sermon"}</h3>
+          <form id="admin-sermon-form" key={editingSermon?._id || "new-sermon"} className="admin-sermon-form" onSubmit={submit(saveSermon)}>
             <label>
               Title
-              <input name="title" required />
+              <input name="title" defaultValue={editingSermon?.title || ""} required />
             </label>
             <label>
               Preacher
-              <input name="preacher" required />
+              <input name="preacher" defaultValue={editingSermon?.preacher || ""} required />
             </label>
             <label>
               Category
-              <input name="category" placeholder="Faith" />
+              <input name="category" placeholder="Faith" defaultValue={editingSermon?.category || ""} />
             </label>
             <label>
               Scripture
-              <input name="scripture" placeholder="John 3:16" />
+              <input name="scripture" placeholder="John 3:16" defaultValue={editingSermon?.scripture || ""} />
             </label>
             <label>
               Date
-              <input name="date" type="date" required />
+              <input name="date" type={legacySermonDate ? "text" : "date"} defaultValue={editingSermon?.date || ""} required={!editingSermon} />
             </label>
-            <label className="admin-file">
-              Sermon video
-              <input name="media" type="file" accept="video/*" required />
-              <small>MP4, WebM or MOV; maximum 100 MB.</small>
-            </label>
-            <button className="button button--yellow" disabled={Boolean(busy)}>
-              {busy === "uploadSermon"
-                ? "Uploading to Cloudinary…"
-                : "Upload and publish"}
-            </button>
+            {editingSermon ? (
+              <div className="admin-sermon-edit-actions">
+                <button className="button button--primary" disabled={Boolean(busy)}>Save sermon details</button>
+                <button type="button" className="button admin-event-cancel" disabled={Boolean(busy)} onClick={() => setEditingSermon(null)}>Cancel editing</button>
+              </div>
+            ) : (
+              <>
+                <label className="admin-file">
+                  Sermon video
+                  <input name="media" type="file" accept="video/*" required />
+                  <small>MP4, WebM or MOV. Maximum 100 MB.</small>
+                </label>
+                <button className="button button--yellow" disabled={Boolean(busy)}>
+                  {busy === "saveSermon" ? "Uploading to Cloudinary…" : "Upload and publish"}
+                </button>
+              </>
+            )}
           </form>
           <div className="admin-sermon-list">
             {data.content?.sermons?.map((sermon) => (
@@ -432,14 +479,17 @@ export default function AdminDashboard() {
                     {sermon.preacher} · {sermon.date}
                   </small>
                 </span>
-                <button
-                  onClick={() => removeSermon(sermon._id)}
-                  aria-label={`Remove ${sermon.title}`}
-                >
-                  <Trash2 />
-                </button>
+                <div className="admin-sermon-list__actions">
+                  <button className="sermon-edit" disabled={Boolean(busy)} onClick={() => setEditingSermon(sermon)} aria-label={`Edit ${sermon.title}`}>
+                    <Pencil />
+                  </button>
+                  <button disabled={Boolean(busy)} onClick={() => removeSermon(sermon._id)} aria-label={`Remove ${sermon.title}`}>
+                    <Trash2 />
+                  </button>
+                </div>
               </article>
             ))}
+            {!data.content?.sermons?.length && <p className="empty-state">No published sermons yet. Upload a recording to add it to the website.</p>}
           </div>
         </section>
         <section className="admin-card admin-inbox">

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { requireAdmin, requireMember } from '../middleware/auth.js';
-import ChurchContent, { defaultCalendarPage } from '../models/ChurchContent.js';
+import ChurchContent, { defaultCalendarPage, defaultSermonsPage } from '../models/ChurchContent.js';
 import Member from '../models/Member.js';
 import MemberMessage from '../models/MemberMessage.js';
 import MemberInquiry from '../models/MemberInquiry.js';
@@ -33,10 +33,11 @@ router.get('/overview', async (_req, res) => {
     return firstUpcoming ? firstTime - secondTime : secondTime - firstTime;
   });
   const calendarPage = { ...defaultCalendarPage, ...content?.calendarPage };
-  res.json({ content: content || { settings: {}, sermons: [] }, calendarPage, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
+  const sermonsPage = { ...defaultSermonsPage, ...content?.sermonsPage };
+  res.json({ content: content || { settings: {}, sermons: [] }, calendarPage, sermonsPage, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
 });
 
-router.put('/calendar-page', async (req, res, next) => {
+const updatePageText = field => async (req, res, next) => {
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
   const introduction = typeof req.body?.introduction === 'string' ? req.body.introduction.trim() : '';
   if (!title || title.length > 100 || !introduction || introduction.length > 500) {
@@ -44,17 +45,20 @@ router.put('/calendar-page', async (req, res, next) => {
   }
 
   try {
-    const calendarPage = { title, introduction };
+    const page = { title, introduction };
     await ChurchContent.updateOne(
       { key: 'public' },
-      { $set: { calendarPage } },
+      { $set: { [field]: page } },
       { upsert: true, runValidators: true },
     );
-    return res.json({ calendarPage });
+    return res.json({ [field]: page });
   } catch (error) {
     next(error);
   }
-});
+};
+
+router.put('/calendar-page', updatePageText('calendarPage'));
+router.put('/sermons-page', updatePageText('sermonsPage'));
 
 router.put('/service', async (req, res) => {
   const serviceName = String(req.body?.serviceName || '').trim();
@@ -212,6 +216,37 @@ router.post('/sermons', upload.single('media'), async (req, res) => {
   };
   const content = await ChurchContent.findOneAndUpdate({ key: 'public' }, { $push: { sermons: { $each: [sermon], $position: 0, $slice: 20 } } }, { new: true, upsert: true, setDefaultsOnInsert: true });
   res.status(201).json({ sermon: content.sermons[0] });
+});
+
+router.patch('/sermons/:id', async (req, res, next) => {
+  const { id } = req.params;
+  if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: 'Invalid sermon ID.' });
+
+  const updates = {};
+  const input = req.body || {};
+  for (const field of ['title', 'preacher', 'category', 'scripture', 'date']) {
+    if (!Object.hasOwn(input, field)) continue;
+    if (typeof input[field] !== 'string') return res.status(400).json({ message: 'Sermon details must be text.' });
+    const value = input[field].trim();
+    if (!value && (field === 'title' || field === 'preacher')) {
+      return res.status(400).json({ message: 'Sermon title and preacher are required.' });
+    }
+    updates[`sermons.$.${field}`] = field === 'category' ? value || 'Sermon' : value;
+  }
+  if (!Object.keys(updates).length) return res.status(400).json({ message: 'Enter sermon details to update.' });
+
+  try {
+    const content = await ChurchContent.findOneAndUpdate(
+      { key: 'public', 'sermons._id': id },
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+    const sermon = content?.sermons.id(id);
+    if (!sermon) return res.status(404).json({ message: 'Sermon was not found.' });
+    return res.json({ sermon });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.delete('/sermons/:id', async (req, res) => {

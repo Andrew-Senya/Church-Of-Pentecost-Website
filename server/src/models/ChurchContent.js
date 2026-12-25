@@ -5,11 +5,20 @@ export const defaultCalendarPage = {
   introduction: 'Join us for worship every Sunday and find all published events at Pentecost Feyiase English Assembly.',
 };
 
+export const defaultSermonsPage = {
+  title: 'Sermon library',
+  introduction: 'Find messages from our worship services and watch available recordings.',
+};
+
 const churchContentSchema = new mongoose.Schema({
   key: { type: String, unique: true, default: 'public' },
   calendarPage: {
     title: { type: String, default: defaultCalendarPage.title, trim: true, maxlength: 100 },
     introduction: { type: String, default: defaultCalendarPage.introduction, trim: true, maxlength: 500 },
+  },
+  sermonsPage: {
+    title: { type: String, default: defaultSermonsPage.title, trim: true, maxlength: 100 },
+    introduction: { type: String, default: defaultSermonsPage.introduction, trim: true, maxlength: 500 },
   },
   settings: {
     serviceName: { type: String, default: 'Next worship service' },

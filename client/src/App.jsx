@@ -14,6 +14,7 @@ import MotionEffects from './components/MotionEffects';
 import AdminDashboard from './pages/AdminDashboard';
 import SiteLoader from './components/SiteLoader';
 import EventsPage from './pages/EventsPage';
+import SermonsPage from './pages/SermonsPage';
 
 export default function App() {
   const reduceMotion = useReducedMotion();
@@ -41,7 +42,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<AboutPage />} />
-        <Route path="/sermons" element={<SimplePage eyebrow="Grow in the word" title="Sermon library" copy="Messages from our worship services will appear here as they are published." />} />
+        <Route path="/sermons" element={<SermonsPage />} />
         <Route path="/events" element={<EventsPage />} />
         <Route path="/live" element={<SimplePage eyebrow="Join from anywhere" title="Live worship" copy="When a service is live, the stream will be available on this page." />} />
         <Route path="/give" element={<Give />} />

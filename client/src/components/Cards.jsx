@@ -1,11 +1,36 @@
-import { ArrowRight, CalendarDays, Clock3, HeartHandshake, MapPin, Play, WalletCards } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Clock3, HeartHandshake, MapPin, Play, WalletCards } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function SermonCard({ sermon }) {
-  return <article className="content-card sermon-card">
-    <div className="sermon-card__visual" style={sermon.thumbnailUrl ? { backgroundImage: `linear-gradient(rgba(8,0,94,.12),rgba(8,0,94,.25)), url(${sermon.thumbnailUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}><span className="card-kicker">{sermon.category}</span>{sermon.videoUrl ? <a className="sermon-card__play" href={sermon.videoUrl} target="_blank" rel="noreferrer" aria-label={`Play ${sermon.title}`}><Play fill="currentColor" /></a> : <button aria-label={`Play ${sermon.title}`}><Play fill="currentColor" /></button>}</div>
-    <div className="content-card__body"><p className="meta">{sermon.date}</p><h3>{sermon.title}</h3><p>{sermon.preacher} · {sermon.scripture}</p><a href={sermon.videoUrl || '/sermons'} target={sermon.videoUrl ? '_blank' : undefined} rel={sermon.videoUrl ? 'noreferrer' : undefined}>Watch sermon <ArrowRight /></a></div>
-  </article>;
+  const thumbnailStyle = sermon.thumbnailUrl ? {
+    backgroundImage: `linear-gradient(rgba(8,0,94,.12),rgba(8,0,94,.25)), url(${sermon.thumbnailUrl})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  } : undefined;
+  const details = [sermon.preacher, sermon.scripture].filter(Boolean).join(' · ');
+
+  return (
+    <article className="content-card sermon-card">
+      <div className="sermon-card__visual" style={thumbnailStyle}>
+        {sermon.category && <span className="card-kicker">{sermon.category}</span>}
+        {sermon.videoUrl ? (
+          <a className="sermon-card__play" href={sermon.videoUrl} target="_blank" rel="noreferrer" aria-label={`Play ${sermon.title}`}>
+            <Play fill="currentColor" aria-hidden="true" />
+          </a>
+        ) : <BookOpen className="sermon-card__icon" aria-hidden="true" />}
+      </div>
+      <div className="content-card__body">
+        {sermon.date && <p className="meta">{sermon.date}</p>}
+        <h3>{sermon.title}</h3>
+        {details && <p>{details}</p>}
+        {sermon.videoUrl ? (
+          <a href={sermon.videoUrl} target="_blank" rel="noreferrer" aria-label={`Watch ${sermon.title}`}>
+            Watch sermon <ArrowRight aria-hidden="true" />
+          </a>
+        ) : <p className="sermon-card__status">Recording unavailable</p>}
+      </div>
+    </article>
+  );
 }
 
 export function EventCard({ event, index }) {

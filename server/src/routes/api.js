@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import ChurchContent, { defaultCalendarPage } from '../models/ChurchContent.js';
+import ChurchContent, { defaultCalendarPage, defaultSermonsPage } from '../models/ChurchContent.js';
 import PrayerRequest from '../models/PrayerRequest.js';
 import Announcement from '../models/Announcement.js';
 import { getCurrentScripture } from '../services/scripture.js';
@@ -9,6 +9,7 @@ import { buildChurchCalendar } from '../services/churchCalendar.js';
 
 const router = Router();
 const fallback = {
+  sermonsPage: defaultSermonsPage,
   settings: { serviceName: 'Next worship service', serviceTime: 'Schedule to be confirmed', location: 'Pentecost Junction, Feyiase, Ashanti Region, Ghana' },
   sermons: [
     { category: 'Faith', title: 'Living With Purpose', preacher: 'Ministry Team', scripture: 'Ephesians 2:10', date: 'Latest message' },
@@ -54,16 +55,22 @@ router.get('/events', async (req, res, next) => {
     next(error);
   }
 });
-router.get('/content', async (_req, res) => {
-  if (mongoose.connection.readyState !== 1) return res.json(fallback);
-  const content = await ChurchContent.findOne({ key: 'public' }).lean();
-  if (!content) return res.json(fallback);
-  res.json({
-    ...content,
-    settings: { ...fallback.settings, ...content.settings },
-    sermons: content.sermons?.length ? content.sermons : fallback.sermons,
-    events: content.events?.length ? content.events : fallback.events,
-  });
+router.get('/content', async (_req, res, next) => {
+  res.set('Cache-Control', 'no-cache');
+  try {
+    if (mongoose.connection.readyState !== 1) return res.json(fallback);
+    const content = await ChurchContent.findOne({ key: 'public' }).lean();
+    if (!content) return res.json(fallback);
+    return res.json({
+      ...content,
+      settings: { ...fallback.settings, ...content.settings },
+      sermonsPage: { ...defaultSermonsPage, ...content.sermonsPage },
+      sermons: content.sermons?.length ? content.sermons : fallback.sermons,
+      events: content.events?.length ? content.events : fallback.events,
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 router.post('/prayer', async (req, res) => {
   const { name, email = '', message, private: privateRequest = false } = req.body || {};
