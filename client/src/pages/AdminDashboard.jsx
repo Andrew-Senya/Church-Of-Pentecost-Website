@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   BellRing,
   CalendarClock,
@@ -18,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 
 export default function AdminDashboard() {
   const { request } = useAuth();
+  const { hash } = useLocation();
   const [data, setData] = useState({
     content: { settings: {}, sermons: [] },
     stats: {},
@@ -40,9 +42,15 @@ export default function AdminDashboard() {
     load();
   }, []);
   useEffect(() => {
+    if (hash !== "#admin-calendar") return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("admin-calendar")?.scrollIntoView({ behavior: "instant" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hash]);
+  useEffect(() => {
     if (!editingEvent) return;
     const form = document.getElementById("admin-event-form");
-    if (form?.elements?.description) form.elements.description.value = editingEvent.description || "";
     form?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [editingEvent]);
   const submit = (handler) => async (event) => {
@@ -78,6 +86,14 @@ export default function AdminDashboard() {
     const smsSent = result.delivery?.sms?.sent || 0;
     if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning("Website updated; external delivery is not configured", { description: "Add Resend and Arkesel credentials to deliver email and SMS." });
     else gooeyToast.success("Website and members updated", { description: `${emailSent} registered email${emailSent === 1 ? "" : "s"} and ${smsSent} registered phone number${smsSent === 1 ? "" : "s"} accepted. ${result.delivery?.membersWithoutValidPhone || 0} member${result.delivery?.membersWithoutValidPhone === 1 ? "" : "s"} skipped for missing or invalid phone numbers.` });
+  };
+  const saveCalendarPage = async (form) => {
+    const { calendarPage } = await request("/admin/calendar-page", {
+      method: "PUT",
+      body: JSON.stringify(Object.fromEntries(form)),
+    });
+    setData(previous => ({ ...previous, calendarPage }));
+    gooeyToast.success("Events page updated");
   };
   const saveEvent = async (form) => {
     const updating = Boolean(editingEvent?._id);
@@ -163,11 +179,20 @@ export default function AdminDashboard() {
     const ended = new Date(event.startsAt).getTime() < Date.now();
     const question = ended ? "Permanently delete this completed event from the Events page?" : "Cancel this event and notify all registered members?";
     if (!window.confirm(question)) return;
-    try { const result = await request(`/admin/events/${event._id}`, { method: "DELETE" }); if (editingEvent?._id === event._id) setEditingEvent(null); await load(); if (ended) gooeyToast.success("Completed event deleted from the Events page"); else gooeyToast.success("Event removed and members notified", { description: `${result.delivery?.email?.sent || 0} emails and ${result.delivery?.sms?.sent || 0} SMS messages accepted for delivery.` }); }
-    catch (error) { gooeyToast.error("Event could not be removed", { description: error.message }); }
-  };
-  const editEvent = (event) => {
-    setEditingEvent(event);
+    setBusy("removeEvent");
+    try {
+      const result = await request(`/admin/events/${event._id}`, { method: "DELETE" });
+      if (editingEvent?._id === event._id) setEditingEvent(null);
+      await load();
+      if (result.delivery === null) gooeyToast.success("Completed event deleted from the Events page");
+      else gooeyToast.success("Event removed and members notified", {
+        description: `${result.delivery?.email?.sent || 0} emails and ${result.delivery?.sms?.sent || 0} SMS messages accepted for delivery.`,
+      });
+    } catch (error) {
+      gooeyToast.error("Event could not be removed", { description: error.message });
+    } finally {
+      setBusy("");
+    }
   };
   const settings = data.content?.settings || {};
 
@@ -182,6 +207,7 @@ export default function AdminDashboard() {
           <p>
             Update the congregation, publish sermons and respond to members.
           </p>
+          <a className="button button--yellow" href="#admin-calendar">Manage Events page</a>
         </div>
       </section>
       <div className="container admin-content">
@@ -211,10 +237,11 @@ export default function AdminDashboard() {
             <header>
               <CalendarClock />
               <div>
-                <small>Homepage service bar</small>
+                <small>Homepage and Events page</small>
                 <h2>Next worship service</h2>
               </div>
             </header>
+            <p className="admin-event-help">A Sunday date sets the time for the recurring Sunday services listed on the Events page.</p>
             <form id="admin-service-form" onSubmit={submit(updateService)}>
               <label>
                 Service label
@@ -225,7 +252,7 @@ export default function AdminDashboard() {
                 />
               </label>
               <label>
-                Date and time
+                Date and time (Ghana)
                 <input
                   name="serviceStartsAt"
                   type="datetime-local"
@@ -293,20 +320,29 @@ export default function AdminDashboard() {
             </form>
           </section>
         </div>
-        <section className="admin-card admin-events">
+        <section id="admin-calendar" className="admin-card admin-events">
           <header>
             <CalendarClock />
             <div>
-              <small>Email and SMS event delivery</small>
-              <h2>{editingEvent ? "Update calendar event" : "Publish an upcoming event"}</h2>
+              <h2>Manage Events page</h2>
             </div>
           </header>
-          <p className="admin-event-help">The next three upcoming events automatically fill the three homepage calendar cards. Every event also appears on the Events page.</p>
+          <div className="admin-calendar__links">
+            <Link className="text-link" to="/events">View Events page</Link>
+            <a className="text-link" href="#admin-service-form">Edit Sunday worship schedule</a>
+          </div>
+          <form className="admin-calendar__intro" key={JSON.stringify(data.calendarPage)} onSubmit={submit(saveCalendarPage)}>
+            <label>Page heading<input name="title" required maxLength={100} defaultValue={data.calendarPage?.title} /></label>
+            <label>Introduction<textarea name="introduction" required maxLength={500} rows="3" defaultValue={data.calendarPage?.introduction} /></label>
+            <button className="button button--primary" disabled={Boolean(busy) || !data.calendarPage}>Save page text</button>
+          </form>
+          <h3>{editingEvent ? "Update calendar event" : "Publish a calendar event"}</h3>
+          <p className="admin-event-help">Published events appear on the Events page. The next three upcoming events also appear on the homepage.</p>
           <form id="admin-event-form" key={editingEvent?._id || "new-event"} className="admin-event-form" onSubmit={submit(saveEvent)}>
             <label>Event title<input name="title" required placeholder="Youth worship night" defaultValue={editingEvent?.title || ""} /></label>
-            <label>Date and time<input name="startsAt" type="datetime-local" required defaultValue={editingEvent?.startsAt ? new Date(editingEvent.startsAt).toISOString().slice(0, 16) : ""} /></label>
+            <label>Date and time (Ghana)<input name="startsAt" type="datetime-local" required defaultValue={editingEvent?.startsAt ? new Date(editingEvent.startsAt).toISOString().slice(0, 16) : ""} /></label>
             <label>Location<input name="location" required defaultValue={editingEvent?.location || settings.location || "Pentecost Junction, Feyiase, Ashanti Region, Ghana"} /></label>
-            <label className="admin-event-description">Event details<textarea name="description" rows="4" required placeholder="Describe the event and anything members should bring or knowâ€¦" /></label>
+            <label className="admin-event-description">Event details<textarea name="description" rows="4" required placeholder="Describe the event and anything members should bring or knowâ€¦" defaultValue={editingEvent?.description || ""} /></label>
             <div className="admin-event-form__actions">
               <button className="button button--primary" disabled={Boolean(busy)}>{editingEvent ? "Save update and notify members" : "Publish and notify members"}</button>
               {editingEvent && <button type="button" className="button admin-event-cancel" onClick={() => setEditingEvent(null)}><X size={16} /> Cancel editing</button>}
@@ -319,11 +355,20 @@ export default function AdminDashboard() {
                 <CalendarClock />
                 <span>
                   <strong>{ended ? "Ended — " : index < 3 ? `Homepage card ${index + 1}: ` : ""}{event.isNextService ? "Next service — " : ""}{event.title}</strong>
-                  <small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</small>
+                  <small>{new Date(event.startsAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Accra" })}</small>
                   <small><MapPin /> {event.location}</small>
                 </span>
                 <div className="admin-event-list__actions">
-                  {ended ? <button className="event-delete-ended" onClick={() => removeEvent(event)}><Trash2 /> Delete ended event</button> : event.isNextService ? <button className="event-edit" onClick={() => document.getElementById("admin-service-form")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label="Update next service above"><Pencil /></button> : <><button className="event-edit" onClick={() => editEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button><button onClick={() => removeEvent(event)} aria-label={`Remove ${event.title}`}><Trash2 /></button></>}
+                  {event.isNextService ? (
+                    <button className="event-edit" disabled={Boolean(busy)} onClick={() => document.getElementById("admin-service-form")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label="Edit worship service schedule"><Pencil /></button>
+                  ) : (
+                    <button className="event-edit" disabled={Boolean(busy)} onClick={() => setEditingEvent(event)} aria-label={`Edit ${event.title}`}><Pencil /></button>
+                  )}
+                  {(ended || !event.isNextService) && (
+                    <button className={ended ? "event-delete-ended" : undefined} disabled={Boolean(busy)} onClick={() => removeEvent(event)} aria-label={`Delete ${event.title}`}>
+                      <Trash2 /> {ended && "Delete ended event"}
+                    </button>
+                  )}
                 </div>
               </article>;
             })}

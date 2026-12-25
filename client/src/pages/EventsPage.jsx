@@ -1,24 +1,47 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Clock3, MapPin, Navigation } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, Navigation, Pencil } from 'lucide-react';
 import { gooeyToast } from 'goey-toast';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 const timeZone = 'Africa/Accra';
 
 export default function EventsPage() {
+  const { member } = useAuth();
   const [events, setEvents] = useState([]);
+  const [calendarPage, setCalendarPage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    fetch(`${API}/events?scope=all`)
-      .then(response => response.ok ? response.json() : Promise.reject(new Error('The church calendar is temporarily unavailable.')))
-      .then(data => setEvents(data.events || []))
-      .catch(error => {
+    let pendingRequest;
+    const loadCalendar = async () => {
+      pendingRequest?.abort();
+      const controller = new AbortController();
+      pendingRequest = controller;
+      try {
+        const response = await fetch(`${API}/events?scope=all`, { signal: controller.signal });
+        if (!response.ok) throw new Error('The church calendar is temporarily unavailable.');
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        setEvents(data.events || []);
+        setCalendarPage(data.calendarPage);
+        setLoadError('');
+      } catch (error) {
+        if (controller.signal.aborted) return;
         setLoadError('The church calendar is temporarily unavailable. Please try again shortly.');
-        gooeyToast.error('Events could not load', { description: error.message });
-      })
-      .finally(() => setLoading(false));
+        gooeyToast.error('Events could not load', { id: 'events-error', description: error.message });
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    loadCalendar();
+    window.addEventListener('focus', loadCalendar);
+    return () => {
+      pendingRequest?.abort();
+      window.removeEventListener('focus', loadCalendar);
+    };
   }, []);
 
   return (
@@ -26,8 +49,13 @@ export default function EventsPage() {
       <section className="events-page__hero">
         <div className="container">
           <p className="eyebrow eyebrow--light"><span /> Church calendar</p>
-          <h1>Gather, grow and worship with us.</h1>
-          <p>Join us for worship every Sunday and find all published events at Pentecost Feyiase English Assembly.</p>
+          <h1>{calendarPage?.title || 'Gather, grow and worship with us.'}</h1>
+          <p className="events-page__intro">{calendarPage?.introduction || 'Join us for worship every Sunday and find all published events at Pentecost Feyiase English Assembly.'}</p>
+          {member?.role === 'admin' && (
+            <Link className="button button--yellow events-page__manage" to="/admin#admin-calendar">
+              <Pencil size={16} aria-hidden="true" /> Manage Events page
+            </Link>
+          )}
         </div>
       </section>
       <section className="section events-page__calendar">

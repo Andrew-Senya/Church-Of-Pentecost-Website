@@ -1,7 +1,16 @@
 import mongoose from 'mongoose';
 
+export const defaultCalendarPage = {
+  title: 'Gather, grow and worship with us.',
+  introduction: 'Join us for worship every Sunday and find all published events at Pentecost Feyiase English Assembly.',
+};
+
 const churchContentSchema = new mongoose.Schema({
   key: { type: String, unique: true, default: 'public' },
+  calendarPage: {
+    title: { type: String, default: defaultCalendarPage.title, trim: true, maxlength: 100 },
+    introduction: { type: String, default: defaultCalendarPage.introduction, trim: true, maxlength: 500 },
+  },
   settings: {
     serviceName: { type: String, default: 'Next worship service' },
     serviceTime: { type: String, default: 'Schedule to be confirmed' },

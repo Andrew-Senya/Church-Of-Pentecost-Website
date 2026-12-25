@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { requireAdmin, requireMember } from '../middleware/auth.js';
-import ChurchContent from '../models/ChurchContent.js';
+import ChurchContent, { defaultCalendarPage } from '../models/ChurchContent.js';
 import Member from '../models/Member.js';
 import MemberMessage from '../models/MemberMessage.js';
 import MemberInquiry from '../models/MemberInquiry.js';
@@ -21,7 +21,7 @@ router.get('/overview', async (_req, res) => {
     ChurchContent.findOne({ key: 'public' }).lean(), Member.countDocuments({ active: true }), MemberInquiry.countDocuments({ status: 'new' }),
     MemberInquiry.find().populate('member', 'fullName email phone').sort({ createdAt: -1 }).limit(100).lean(),
     PrayerRequest.find().sort({ createdAt: -1 }).limit(50).lean(), MemberMessage.find().sort({ publishedAt: -1 }).limit(30).lean(), Announcement.find().sort({ publishedAt: -1 }).limit(30).lean(),
-    ChurchEvent.find({ published: true }).sort({ startsAt: 1 }).limit(100).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
+    ChurchEvent.find({ published: true }).lean(), NotificationLog.find().sort({ createdAt: -1 }).limit(20).lean(),
   ]);
   const now = Date.now();
   events.sort((first, second) => {
@@ -32,7 +32,28 @@ router.get('/overview', async (_req, res) => {
     if (firstUpcoming !== secondUpcoming) return firstUpcoming ? -1 : 1;
     return firstUpcoming ? firstTime - secondTime : secondTime - firstTime;
   });
-  res.json({ content: content || { settings: {}, sermons: [] }, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
+  const calendarPage = { ...defaultCalendarPage, ...content?.calendarPage };
+  res.json({ content: content || { settings: {}, sermons: [] }, calendarPage, stats: { members: memberCount, unreadMessages }, inquiries, prayers, notifications, announcements, events, deliveryLogs });
+});
+
+router.put('/calendar-page', async (req, res, next) => {
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const introduction = typeof req.body?.introduction === 'string' ? req.body.introduction.trim() : '';
+  if (!title || title.length > 100 || !introduction || introduction.length > 500) {
+    return res.status(400).json({ message: 'Enter a heading of up to 100 characters and an introduction of up to 500 characters.' });
+  }
+
+  try {
+    const calendarPage = { title, introduction };
+    await ChurchContent.updateOne(
+      { key: 'public' },
+      { $set: { calendarPage } },
+      { upsert: true, runValidators: true },
+    );
+    return res.json({ calendarPage });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.put('/service', async (req, res) => {

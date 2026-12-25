@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import ChurchContent from '../models/ChurchContent.js';
+import ChurchContent, { defaultCalendarPage } from '../models/ChurchContent.js';
 import PrayerRequest from '../models/PrayerRequest.js';
 import Announcement from '../models/Announcement.js';
 import { getCurrentScripture } from '../services/scripture.js';
@@ -38,14 +38,18 @@ router.get('/events', async (req, res, next) => {
       return res.json({ events });
     }
 
+    res.set('Cache-Control', 'no-store');
     if (!connected) return res.status(503).json({ message: 'The church calendar is temporarily unavailable.' });
 
     const [events, content] = await Promise.all([
       ChurchEvent.find({ published: true }).select('title description startsAt location isNextService').lean(),
-      ChurchContent.findOne({ key: 'public' }).select('settings').lean(),
+      ChurchContent.findOne({ key: 'public' }).select('settings calendarPage').lean(),
     ]);
     const settings = { ...fallback.settings, ...content?.settings };
-    return res.json({ events: buildChurchCalendar(events, settings) });
+    return res.json({
+      events: buildChurchCalendar(events, settings),
+      calendarPage: { ...defaultCalendarPage, ...content?.calendarPage },
+    });
   } catch (error) {
     next(error);
   }
