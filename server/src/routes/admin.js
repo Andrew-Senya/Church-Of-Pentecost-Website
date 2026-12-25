@@ -35,17 +35,38 @@ function checkDownload(file) {
   if (!file) return {};
 
   const name = file.originalname.split(/[\\/]/).at(-1);
-  const extension = /\.(pdf|mp3|m4a|mp4)$/i.exec(name)?.[1].toLowerCase();
-  const isPdf = extension === 'pdf';
-  if (!extension || !file.size || (isPdf && !file.buffer.subarray(0, 1024).includes('%PDF-'))) {
-    return { error: 'Choose a PDF, MP3, M4A or MP4 file for the member download.' };
+  const extension = /\.(pdf|docx|mp3|m4a|wav|mp4)$/i.exec(name)?.[1].toLowerCase();
+  if (!extension) return { error: 'Choose a PDF, Word (.docx), MP3, M4A, WAV or MP4 file for the member download.' };
+  if (!file.size) return { error: 'The member download is empty. Select a file that contains the sermon.' };
+
+  const isDocument = extension === 'pdf' || extension === 'docx';
+  if (file.size > (isDocument ? 10 : 50) * MB) {
+    return { error: isDocument ? 'PDF and Word downloads must be 10 MB or smaller.' : 'Audio and video downloads must be 50 MB or smaller.' };
   }
-  if (file.size > (isPdf ? 10 : 50) * MB) {
-    return { error: isPdf ? 'PDF downloads must be 10 MB or smaller.' : 'Audio and video downloads must be 50 MB or smaller.' };
+  if (extension === 'pdf' && !file.buffer.subarray(0, 1024).includes('%PDF-')) {
+    return { error: 'This file is not a valid PDF. Export it as a PDF and try again.' };
+  }
+  if (extension === 'docx' && (
+    !file.buffer.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])) ||
+    !file.buffer.includes('word/document.xml')
+  )) {
+    return { error: 'This file is not a valid Word document. Save it as a .docx file and try again.' };
   }
 
   const stem = name.slice(0, -(extension.length + 1)).replace(/[^a-z0-9._ -]/gi, '_').trim().slice(0, 100);
   return { filename: `${stem || 'sermon'}.${extension}` };
+}
+
+function sendSermonUploadError(error, res, next) {
+  const status = error?.http_code ?? error?.error?.http_code;
+  if (status === 413) return res.status(413).json({ message: 'Cloudinary rejected the file size. Try a smaller file.' });
+  if (status === 401 || status === 403) {
+    return res.status(502).json({ message: 'Cloudinary denied the upload. Check the storage credentials and upload permissions.' });
+  }
+  if (status === 400 || status === 415) {
+    return res.status(422).json({ message: 'Cloudinary could not read the file. Check that it opens normally or export it in a supported format.' });
+  }
+  return next(error);
 }
 
 async function discardSermonAssets(sermon) {
@@ -265,7 +286,9 @@ router.post('/sermons', receiveNewSermon, async (req, res, next) => {
   const video = req.files?.media?.[0];
   const file = req.files?.download?.[0];
   if (!video && !file) return res.status(400).json({ message: 'Choose a sermon video or member download to publish.' });
-  if (video && (!video.size || !video.mimetype.startsWith('video/'))) return res.status(400).json({ message: 'Choose a valid sermon video.' });
+  if (video && (!video.size || !(
+    video.mimetype.startsWith('video/') || /\.(mp4|m4v|mov|webm|avi|mkv|wmv|3gp|mpeg|mpg)$/i.test(video.originalname)
+  ))) return res.status(400).json({ message: 'Choose a valid sermon video.' });
   const download = checkDownload(file);
   if (download.error) return res.status(400).json({ message: download.error });
   const title = String(req.body?.title || '').trim();
@@ -291,7 +314,7 @@ router.post('/sermons', receiveNewSermon, async (req, res, next) => {
     return res.status(201).json({ sermon: content.sermons[0] });
   } catch (error) {
     await discardUnlinkedSermonUploads(sermon);
-    next(error);
+    return sendSermonUploadError(error, res, next);
   }
 });
 
@@ -333,7 +356,7 @@ router.patch('/sermons/:id', receiveSermonEdit, async (req, res, next) => {
     return res.json({ sermon: { ...sermon.toObject(), ...details } });
   } catch (error) {
     await discardUnlinkedSermonUploads(details);
-    next(error);
+    return sendSermonUploadError(error, res, next);
   }
 });
 

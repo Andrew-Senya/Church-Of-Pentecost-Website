@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   BellRing,
@@ -27,6 +27,66 @@ function PageTextForm({ page, onSubmit, busy }) {
   );
 }
 
+function sermonFileError(name, file) {
+  if (!file) return "";
+  if (!file.size) return "The selected file is empty.";
+  const megabyte = 1024 * 1024;
+  if (name === "media") {
+    if (!file.type.startsWith("video/") && !/\.(mp4|m4v|mov|webm|avi|mkv|wmv|3gp|mpeg|mpg)$/i.test(file.name)) {
+      return "Choose a video for the public recording.";
+    }
+    return file.size > 100 * megabyte ? "Video recordings must be 100 MB or smaller." : "";
+  }
+
+  if (!/\.(pdf|docx|mp3|m4a|wav|mp4)$/i.test(file.name)) {
+    return "Choose a PDF, Word (.docx), MP3, M4A, WAV or MP4 file.";
+  }
+  if (/\.(pdf|docx)$/i.test(file.name)) return file.size > 10 * megabyte ? "Documents must be 10 MB or smaller." : "";
+  return file.size > 50 * megabyte ? "Audio and video downloads must be 50 MB or smaller." : "";
+}
+
+function SermonFileField({ name, label, help, currentFile, selection, onSelect, disabled }) {
+  const input = useRef(null);
+  const descriptionId = `sermon-${name}-description`;
+
+  return (
+    <div className="admin-sermon-file"
+      onDragOver={event => event.preventDefault()}
+      onDrop={event => {
+        event.preventDefault();
+        if (!disabled && event.dataTransfer.files.length) onSelect(name, event.dataTransfer.files);
+      }}
+    >
+      <strong>{label}</strong>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        disabled={disabled}
+        onChange={event => {
+          if (event.currentTarget.files.length) onSelect(name, event.currentTarget.files);
+          event.currentTarget.value = "";
+        }}
+      />
+      <div className="admin-sermon-file__actions">
+        <button type="button" className="button admin-event-cancel" disabled={disabled}
+          aria-label={`Browse files for ${label.toLowerCase()}`} aria-describedby={descriptionId}
+          onClick={() => input.current?.click()}
+        >Browse files</button>
+        {(selection?.file || selection?.error) && (
+          <button type="button" className="text-link" disabled={disabled} onClick={() => onSelect(name, [])}>Clear selection</button>
+        )}
+      </div>
+      <small id={descriptionId}>Drag a file here or use Browse files. {help}</small>
+      {currentFile && <small>Current file: {currentFile}</small>}
+      <div aria-live="polite">
+        {selection?.file && <small className="admin-sermon-file__selection">Selected: {selection.file.name}</small>}
+        {selection?.error && <small className="admin-sermon-file__error">{selection.error}</small>}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const { request } = useAuth();
   const { hash } = useLocation();
@@ -41,6 +101,7 @@ export default function AdminDashboard() {
   const [busy, setBusy] = useState("");
   const [editingEvent, setEditingEvent] = useState(null);
   const [editingSermon, setEditingSermon] = useState(null);
+  const [sermonFiles, setSermonFiles] = useState({});
   const load = () =>
     request("/admin/overview")
       .then(setData)
@@ -129,7 +190,16 @@ export default function AdminDashboard() {
     if (!result.delivery?.email?.configured && !result.delivery?.sms?.configured) gooeyToast.warning(`Event ${updating ? "updated" : "published"}; external delivery is not configured`, { description: "The update is available on the website and member dashboards. Add Resend and Arkesel credentials for email and SMS." });
     else gooeyToast.success(`Event ${updating ? "updated" : "published"} and members notified`, { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery. ${result.delivery?.membersWithoutValidPhone || 0} invalid or missing phone numbers skipped.` });
   };
+  const selectSermonFile = (name, files) => {
+    const file = files[0];
+    const error = files.length > 1 ? "Choose one file for this field." : sermonFileError(name, file);
+    setSermonFiles(previous => ({ ...previous, [name]: { file, error } }));
+  };
   const saveSermon = async (form) => {
+    for (const [name, selection] of Object.entries(sermonFiles)) {
+      if (selection.error) throw new Error(selection.error);
+      if (selection.file) form.set(name, selection.file);
+    }
     const hasDownload = Boolean(form.get("download")?.size);
     if (editingSermon) {
       await request(`/admin/sermons/${editingSermon._id}`, {
@@ -137,11 +207,13 @@ export default function AdminDashboard() {
         body: form,
       });
       setEditingSermon(null);
+      setSermonFiles({});
       gooeyToast.success(hasDownload ? "Member download updated" : "Sermon details updated");
       return;
     }
     if (!hasDownload && !form.get("media")?.size) throw new Error("Choose a sermon video or a member download.");
     await request("/admin/sermons", { method: "POST", body: form });
+    setSermonFiles({});
     gooeyToast.success("Sermon published");
   };
   const setInquiryStatus = async (id, status) => {
@@ -201,7 +273,10 @@ export default function AdminDashboard() {
     setBusy("removeSermon");
     try {
       await request(`/admin/sermons/${id}`, { method: "DELETE" });
-      if (editingSermon?._id === id) setEditingSermon(null);
+      if (editingSermon?._id === id) {
+        setEditingSermon(null);
+        setSermonFiles({});
+      }
       await load();
       gooeyToast.success("Sermon removed");
     } catch (error) {
@@ -444,23 +519,24 @@ export default function AdminDashboard() {
               <input name="date" type={legacySermonDate ? "text" : "date"} defaultValue={editingSermon?.date || ""} required={!editingSermon} />
             </label>
             {!editingSermon && (
-              <label className="admin-file">
-                Public video recording
-                <input name="media" type="file" accept="video/*" />
-                <small>MP4, WebM or MOV. Maximum 100 MB.</small>
-              </label>
+              <SermonFileField name="media" label="Public video recording" help="Maximum 100 MB."
+                selection={sermonFiles.media} onSelect={selectSermonFile} disabled={Boolean(busy)}
+              />
             )}
-            <label className="admin-file">
-              {editingSermon?.download?.filename ? "Replace member download" : "Member download"}
-              <input name="download" type="file" accept=".pdf,.mp3,.m4a,.mp4" />
-              {editingSermon?.download?.filename && <small>Current file: {editingSermon.download.filename}</small>}
-              <small>PDF up to 10 MB. MP3, M4A or MP4 up to 50 MB.</small>
-            </label>
+            <SermonFileField name="download" label={editingSermon?.download?.filename ? "Replace member download" : "Member download"}
+              help="PDF or Word (.docx) up to 10 MB. MP3, M4A, WAV or MP4 up to 50 MB." currentFile={editingSermon?.download?.filename}
+              selection={sermonFiles.download} onSelect={selectSermonFile} disabled={Boolean(busy)}
+            />
             <div className="admin-sermon-edit-actions">
               <button className={`button ${editingSermon ? "button--primary" : "button--yellow"}`} disabled={Boolean(busy)}>
                 {busy === "saveSermon" ? "Saving sermon…" : editingSermon ? "Save sermon" : "Upload and publish"}
               </button>
-              {editingSermon && <button type="button" className="button admin-event-cancel" disabled={Boolean(busy)} onClick={() => setEditingSermon(null)}>Cancel editing</button>}
+              {editingSermon && (
+                <button type="button" className="button admin-event-cancel" disabled={Boolean(busy)} onClick={() => {
+                  setEditingSermon(null);
+                  setSermonFiles({});
+                }}>Cancel editing</button>
+              )}
             </div>
           </form>
           <div className="admin-sermon-list">
@@ -482,7 +558,10 @@ export default function AdminDashboard() {
                   {sermon.download?.filename && <small>Member download: {sermon.download.filename}</small>}
                 </span>
                 <div className="admin-sermon-list__actions">
-                  <button className="sermon-edit" disabled={Boolean(busy)} onClick={() => setEditingSermon(sermon)} aria-label={`Edit ${sermon.title}`}>
+                  <button className="sermon-edit" disabled={Boolean(busy)} onClick={() => {
+                    setEditingSermon(sermon);
+                    setSermonFiles({});
+                  }} aria-label={`Edit ${sermon.title}`}>
                     <Pencil />
                   </button>
                   <button disabled={Boolean(busy)} onClick={() => removeSermon(sermon._id)} aria-label={`Remove ${sermon.title}`}>

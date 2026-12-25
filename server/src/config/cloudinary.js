@@ -25,12 +25,12 @@ export function uploadSermon(buffer) {
 
 export async function uploadSermonDownload(file, filename) {
   const extension = filename.split('.').at(-1);
-  const resourceType = extension === 'pdf' ? 'raw' : 'video';
+  const resourceType = ['pdf', 'docx'].includes(extension) ? 'raw' : 'video';
   const result = await uploadBuffer(file.buffer, {
     resource_type: resourceType,
     type: 'authenticated',
     folder: 'pentecost-feyiase/sermon-downloads',
-    public_id: randomUUID() + (resourceType === 'raw' ? '.pdf' : ''),
+    public_id: randomUUID() + (resourceType === 'raw' ? `.${extension}` : ''),
     overwrite: false,
   });
   return {
