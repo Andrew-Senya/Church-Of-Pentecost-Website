@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
+import AboutPage from './pages/AboutPage';
 import SimplePage from './pages/SimplePage';
 import Give from './pages/Give';
 import AuthPage from './pages/AuthPage';
@@ -39,7 +40,7 @@ export default function App() {
       <Navbar />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/about" element={<SimplePage eyebrow="Our story" title="A family of faith for every generation" copy="Pentecost Feyiase English Assembly is a welcoming Christian community committed to worship, discipleship, fellowship and service." />} />
+        <Route path="/about" element={<AboutPage />} />
         <Route path="/sermons" element={<SimplePage eyebrow="Grow in the word" title="Sermon library" copy="Messages from our worship services will appear here as they are published." />} />
         <Route path="/events" element={<EventsPage />} />
         <Route path="/live" element={<SimplePage eyebrow="Join from anywhere" title="Live worship" copy="When a service is live, the stream will be available on this page." />} />

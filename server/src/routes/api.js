@@ -5,6 +5,7 @@ import PrayerRequest from '../models/PrayerRequest.js';
 import Announcement from '../models/Announcement.js';
 import { getCurrentScripture } from '../services/scripture.js';
 import ChurchEvent from '../models/ChurchEvent.js';
+import { buildChurchCalendar } from '../services/churchCalendar.js';
 
 const router = Router();
 const fallback = {
@@ -27,22 +28,27 @@ router.get('/announcements', async (_req, res) => {
   res.json({ announcements });
 });
 router.get('/scripture', async (_req, res) => res.json({ scripture: await getCurrentScripture() }));
-router.get('/events', async (req, res) => {
-  const includePast = req.query.scope === 'all';
-  const filter = includePast ? { published: true } : { published: true, startsAt: { $gte: new Date() } };
-  const events = mongoose.connection.readyState === 1 ? await ChurchEvent.find(filter).sort({ startsAt: 1 }).limit(includePast ? 100 : 20).lean() : [];
-  if (includePast) {
-    const now = Date.now();
-    events.sort((first, second) => {
-      const firstTime = new Date(first.startsAt).getTime();
-      const secondTime = new Date(second.startsAt).getTime();
-      const firstUpcoming = firstTime >= now;
-      const secondUpcoming = secondTime >= now;
-      if (firstUpcoming !== secondUpcoming) return firstUpcoming ? -1 : 1;
-      return firstUpcoming ? firstTime - secondTime : secondTime - firstTime;
-    });
+router.get('/events', async (req, res, next) => {
+  try {
+    const connected = mongoose.connection.readyState === 1;
+    if (req.query.scope !== 'all') {
+      const events = connected
+        ? await ChurchEvent.find({ published: true, startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(20).lean()
+        : [];
+      return res.json({ events });
+    }
+
+    if (!connected) return res.status(503).json({ message: 'The church calendar is temporarily unavailable.' });
+
+    const [events, content] = await Promise.all([
+      ChurchEvent.find({ published: true }).select('title description startsAt location isNextService').lean(),
+      ChurchContent.findOne({ key: 'public' }).select('settings').lean(),
+    ]);
+    const settings = { ...fallback.settings, ...content?.settings };
+    return res.json({ events: buildChurchCalendar(events, settings) });
+  } catch (error) {
+    next(error);
   }
-  res.json({ events });
 });
 router.get('/content', async (_req, res) => {
   if (mongoose.connection.readyState !== 1) return res.json(fallback);
