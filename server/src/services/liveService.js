@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { clientOrigin } from '../config/siteUrl.js';
 
 const youtubeHosts = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com', 'youtube-nocookie.com']);
 
@@ -39,7 +40,7 @@ export function readLiveDetails(body) {
 }
 
 export function liveNoticeLink(streamUrl) {
-  const website = publicHttpsUrl(process.env.CLIENT_URL);
+  const website = publicHttpsUrl(clientOrigin());
   const page = website && new URL('/live', website).href;
   return page && page.length <= 400 ? page : streamUrl;
 }

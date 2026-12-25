@@ -7,6 +7,7 @@ import { requireMember } from '../middleware/auth.js';
 import MemberInquiry, { readInquiry } from '../models/MemberInquiry.js';
 import ChurchContent from '../models/ChurchContent.js';
 import { cloudinaryConfigured, sermonDownloadUrl } from '../config/cloudinary.js';
+import { clientOrigin } from '../config/siteUrl.js';
 
 const router = Router();
 router.use(requireMember);
@@ -89,7 +90,7 @@ router.post('/payments/initialize', async (req, res) => {
   if (!process.env.PAYSTACK_SECRET_KEY) return res.status(503).json({ message: 'Online giving is not configured.' });
   const response = await fetch('https://api.paystack.co/transaction/initialize', {
     method: 'POST', headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: req.member.email, amount: Math.round(amount * 100), callback_url: `${process.env.CLIENT_URL || 'http://localhost:5173'}/member`, metadata: { memberId: req.member.id, category } }),
+    body: JSON.stringify({ email: req.member.email, amount: Math.round(amount * 100), callback_url: `${clientOrigin()}/member`, metadata: { memberId: req.member.id, category } }),
   });
   const result = await response.json();
   if (!response.ok || !result.status) return res.status(502).json({ message: result.message || 'Unable to start secure checkout.' });

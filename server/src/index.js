@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import { connectDatabase } from './config/db.js';
+import { clientOrigin } from './config/siteUrl.js';
 import api from './routes/api.js';
 import auth from './routes/auth.js';
 import member from './routes/member.js';
@@ -28,7 +29,7 @@ app.use(helmet({
     },
   },
 }));
-app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
+app.use(cors({ origin: clientOrigin(), credentials: true }));
 app.use(express.json({ limit: '200kb' }));
 app.use(cookieParser());
 app.use(morgan('dev'));

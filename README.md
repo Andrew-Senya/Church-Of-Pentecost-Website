@@ -21,9 +21,14 @@ Then update `client/src/components/ChurchLogo.jsx` to render that image. The cur
 
 ## Production
 
-- Set `MONGODB_URI`, `CLIENT_URL` and `PAYSTACK_SECRET_KEY` in `server/.env`.
-- Run `npm run build`, then `npm start`.
-- Replace all `TBC` content through MongoDB after the church confirms its schedule, location, leadership details and official links.
+The Express server serves both the built React site and the API from one HTTPS origin.
+
+To create a public preview, use [Deploy to Render](https://render.com/deploy?repo=https://github.com/Andrew-Senya/Church-Of-Pentecost-Website) and fill in the server environment variables in the hosting dashboard. This Blueprint uses the free plan for previewing. Choose hosting appropriate for the church before relying on it for live services.
+
+- Keep environment values in the hosting dashboard. The Blueprint lists names only.
+- Permit the service’s outbound addresses in MongoDB Atlas Network Access, then verify `/api/health` returns `"database": true`.
+- Render supplies the public URL automatically. Set `CLIENT_URL` to the public HTTPS origin if you use a custom domain or a different host.
+- On another Node host, run `npm ci --prefix client --include=dev`, `npm ci --prefix server --omit=dev`, and `npm run build`. Start with `npm start` and let the host supply `PORT`.
 
 ## Administrator setup
 
