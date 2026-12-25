@@ -35,6 +35,12 @@ const churchContentSchema = new mongoose.Schema({
     videoUrl: String,
     thumbnailUrl: String,
     cloudinaryPublicId: String,
+    download: {
+      filename: String,
+      publicId: String,
+      resourceType: { type: String, enum: ['raw', 'video'] },
+      format: String,
+    },
     publishedAt: { type: Date, default: Date.now },
   }],
   events: [{ day: String, month: String, title: String, time: String, location: String }],

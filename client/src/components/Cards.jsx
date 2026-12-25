@@ -1,7 +1,11 @@
-import { ArrowRight, BookOpen, CalendarDays, Clock3, HeartHandshake, MapPin, Play, WalletCards } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Clock3, Download, HeartHandshake, MapPin, Play, WalletCards } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+const API = import.meta.env.VITE_API_URL || '/api';
+
 export function SermonCard({ sermon }) {
+  const { member, loading } = useAuth();
   const thumbnailStyle = sermon.thumbnailUrl ? {
     backgroundImage: `linear-gradient(rgba(8,0,94,.12),rgba(8,0,94,.25)), url(${sermon.thumbnailUrl})`,
     backgroundSize: 'cover',
@@ -23,11 +27,23 @@ export function SermonCard({ sermon }) {
         {sermon.date && <p className="meta">{sermon.date}</p>}
         <h3>{sermon.title}</h3>
         {details && <p>{details}</p>}
-        {sermon.videoUrl ? (
-          <a href={sermon.videoUrl} target="_blank" rel="noreferrer" aria-label={`Watch ${sermon.title}`}>
-            Watch sermon <ArrowRight aria-hidden="true" />
-          </a>
-        ) : <p className="sermon-card__status">Recording unavailable</p>}
+        <div className="sermon-card__actions">
+          {sermon.videoUrl && (
+            <a href={sermon.videoUrl} target="_blank" rel="noreferrer" aria-label={`Watch ${sermon.title}`}>
+              Watch sermon <ArrowRight aria-hidden="true" />
+            </a>
+          )}
+          {sermon.downloadName && !loading && (
+            member ? (
+              <a href={`${API}/member/sermons/${encodeURIComponent(sermon._id)}/download`} aria-label={`Download ${sermon.title}`}>
+                <Download aria-hidden="true" /> Download sermon
+              </a>
+            ) : (
+              <Link to="/login" state={{ from: '/sermons' }}>Sign in to download <ArrowRight aria-hidden="true" /></Link>
+            )
+          )}
+          {!sermon.videoUrl && !sermon.downloadName && <p className="sermon-card__status">Recording unavailable</p>}
+        </div>
       </div>
     </article>
   );

@@ -65,7 +65,9 @@ router.get('/content', async (_req, res, next) => {
       ...content,
       settings: { ...fallback.settings, ...content.settings },
       sermonsPage: { ...defaultSermonsPage, ...content.sermonsPage },
-      sermons: content.sermons?.length ? content.sermons : fallback.sermons,
+      sermons: content.sermons?.length
+        ? content.sermons.map(({ download, ...sermon }) => ({ ...sermon, downloadName: download?.publicId ? download.filename : undefined }))
+        : fallback.sermons,
       events: content.events?.length ? content.events : fallback.events,
     });
   } catch (error) {

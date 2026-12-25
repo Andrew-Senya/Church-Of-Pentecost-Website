@@ -10,11 +10,69 @@ import Announcement from '../models/Announcement.js';
 import ChurchEvent from '../models/ChurchEvent.js';
 import NotificationLog from '../models/NotificationLog.js';
 import { broadcastToMembers, notifyMember } from '../services/memberNotifications.js';
-import cloudinary, { cloudinaryConfigured, sermonThumbnail, uploadSermon } from '../config/cloudinary.js';
+import cloudinary, { cloudinaryConfigured, sermonThumbnail, uploadSermon, uploadSermonDownload } from '../config/cloudinary.js';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 }, fileFilter: (_req, file, done) => done(null, file.mimetype.startsWith('video/')) });
+const MB = 1024 * 1024;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 100 * MB, files: 2, fields: 10, fieldSize: 16 * 1024 },
+});
+const receiveFiles = middleware => (req, res, next) => middleware(req, res, error => {
+  if (error instanceof multer.MulterError) {
+    const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+    return res.status(tooLarge ? 413 : 400).json({
+      message: tooLarge ? 'The selected file exceeds the 100 MB upload limit.' : 'The upload has an unsupported file field or too many files.',
+    });
+  }
+  return next(error);
+});
+const receiveNewSermon = receiveFiles(upload.fields([{ name: 'media', maxCount: 1 }, { name: 'download', maxCount: 1 }]));
+const receiveSermonEdit = receiveFiles(upload.single('download'));
 router.use(requireMember, requireAdmin);
+
+function checkDownload(file) {
+  if (!file) return {};
+
+  const name = file.originalname.split(/[\\/]/).at(-1);
+  const extension = /\.(pdf|mp3|m4a|mp4)$/i.exec(name)?.[1].toLowerCase();
+  const isPdf = extension === 'pdf';
+  if (!extension || !file.size || (isPdf && !file.buffer.subarray(0, 1024).includes('%PDF-'))) {
+    return { error: 'Choose a PDF, MP3, M4A or MP4 file for the member download.' };
+  }
+  if (file.size > (isPdf ? 10 : 50) * MB) {
+    return { error: isPdf ? 'PDF downloads must be 10 MB or smaller.' : 'Audio and video downloads must be 50 MB or smaller.' };
+  }
+
+  const stem = name.slice(0, -(extension.length + 1)).replace(/[^a-z0-9._ -]/gi, '_').trim().slice(0, 100);
+  return { filename: `${stem || 'sermon'}.${extension}` };
+}
+
+async function discardSermonAssets(sermon) {
+  if (!cloudinaryConfigured()) return;
+  const uploads = [];
+  if (sermon?.cloudinaryPublicId) {
+    uploads.push(cloudinary.uploader.destroy(sermon.cloudinaryPublicId, { resource_type: 'video', invalidate: true }));
+  }
+  if (sermon?.download?.publicId) {
+    uploads.push(cloudinary.uploader.destroy(sermon.download.publicId, { resource_type: sermon.download.resourceType, type: 'authenticated' }));
+  }
+  const outcomes = await Promise.allSettled(uploads);
+  if (outcomes.some(outcome => outcome.status === 'rejected')) console.warn('Could not clean up a detached sermon file.');
+}
+
+async function discardUnlinkedSermonUploads(sermon) {
+  const assets = [];
+  if (sermon.cloudinaryPublicId) assets.push({ 'sermons.cloudinaryPublicId': sermon.cloudinaryPublicId });
+  if (sermon.download?.publicId) assets.push({ 'sermons.download.publicId': sermon.download.publicId });
+  if (!assets.length) return;
+  try {
+    // A failed database response may arrive after the update was committed.
+    if (!await ChurchContent.exists({ key: 'public', $or: assets })) await discardSermonAssets(sermon);
+  } catch {
+    console.warn('Could not verify whether uploaded sermon files are in use.');
+  }
+}
 
 router.get('/overview', async (_req, res) => {
   const [content, memberCount, unreadMessages, inquiries, prayers, notifications, announcements, events, deliveryLogs] = await Promise.all([
@@ -202,27 +260,50 @@ router.delete('/prayers/:id', async (req, res) => {
   res.json({ message: 'Prayer request deleted.' });
 });
 
-router.post('/sermons', upload.single('media'), async (req, res) => {
+router.post('/sermons', receiveNewSermon, async (req, res, next) => {
   if (!cloudinaryConfigured()) return res.status(503).json({ message: 'Cloudinary credentials have not been configured.' });
-  if (!req.file) return res.status(400).json({ message: 'Choose a sermon video to upload.' });
+  const video = req.files?.media?.[0];
+  const file = req.files?.download?.[0];
+  if (!video && !file) return res.status(400).json({ message: 'Choose a sermon video or member download to publish.' });
+  if (video && (!video.size || !video.mimetype.startsWith('video/'))) return res.status(400).json({ message: 'Choose a valid sermon video.' });
+  const download = checkDownload(file);
+  if (download.error) return res.status(400).json({ message: download.error });
   const title = String(req.body?.title || '').trim();
   const preacher = String(req.body?.preacher || '').trim();
   if (!title || !preacher) return res.status(400).json({ message: 'Sermon title and preacher are required.' });
-  const uploaded = await uploadSermon(req.file.buffer);
   const sermon = {
     title, preacher, category: String(req.body?.category || 'Sermon').trim(), scripture: String(req.body?.scripture || '').trim(),
-    date: String(req.body?.date || new Date().toISOString().slice(0, 10)), videoUrl: uploaded.secure_url,
-    thumbnailUrl: sermonThumbnail(uploaded.public_id), cloudinaryPublicId: uploaded.public_id, publishedAt: new Date(),
+    date: String(req.body?.date || new Date().toISOString().slice(0, 10)), publishedAt: new Date(),
   };
-  const content = await ChurchContent.findOneAndUpdate({ key: 'public' }, { $push: { sermons: { $each: [sermon], $position: 0, $slice: 20 } } }, { new: true, upsert: true, setDefaultsOnInsert: true });
-  res.status(201).json({ sermon: content.sermons[0] });
+  try {
+    if (file) sermon.download = await uploadSermonDownload(file, download.filename);
+    if (video) {
+      const uploaded = await uploadSermon(video.buffer);
+      sermon.cloudinaryPublicId = uploaded.public_id;
+      sermon.videoUrl = uploaded.secure_url;
+      sermon.thumbnailUrl = sermonThumbnail(uploaded.public_id);
+    }
+    const content = await ChurchContent.findOneAndUpdate(
+      { key: 'public' },
+      { $push: { sermons: { $each: [sermon], $position: 0 } } },
+      { new: true, upsert: true, setDefaultsOnInsert: true },
+    );
+    return res.status(201).json({ sermon: content.sermons[0] });
+  } catch (error) {
+    await discardUnlinkedSermonUploads(sermon);
+    next(error);
+  }
 });
 
-router.patch('/sermons/:id', async (req, res, next) => {
+router.patch('/sermons/:id', receiveSermonEdit, async (req, res, next) => {
   const { id } = req.params;
   if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: 'Invalid sermon ID.' });
+  const file = req.file;
+  const downloadCheck = checkDownload(file);
+  if (downloadCheck.error) return res.status(400).json({ message: downloadCheck.error });
+  if (file && !cloudinaryConfigured()) return res.status(503).json({ message: 'Cloudinary credentials have not been configured.' });
 
-  const updates = {};
+  const details = {};
   const input = req.body || {};
   for (const field of ['title', 'preacher', 'category', 'scripture', 'date']) {
     if (!Object.hasOwn(input, field)) continue;
@@ -231,32 +312,47 @@ router.patch('/sermons/:id', async (req, res, next) => {
     if (!value && (field === 'title' || field === 'preacher')) {
       return res.status(400).json({ message: 'Sermon title and preacher are required.' });
     }
-    updates[`sermons.$.${field}`] = field === 'category' ? value || 'Sermon' : value;
+    details[field] = field === 'category' ? value || 'Sermon' : value;
   }
-  if (!Object.keys(updates).length) return res.status(400).json({ message: 'Enter sermon details to update.' });
+  if (!file && !Object.keys(details).length) return res.status(400).json({ message: 'Enter sermon details or choose a file to update.' });
 
+  const filter = { key: 'public', 'sermons._id': id };
   try {
-    const content = await ChurchContent.findOneAndUpdate(
-      { key: 'public', 'sermons._id': id },
-      { $set: updates },
-      { new: true, runValidators: true },
-    );
-    const sermon = content?.sermons.id(id);
-    if (!sermon) return res.status(404).json({ message: 'Sermon was not found.' });
-    return res.json({ sermon });
+    if (file) {
+      if (!await ChurchContent.exists(filter)) return res.status(404).json({ message: 'Sermon was not found.' });
+      details.download = await uploadSermonDownload(file, downloadCheck.filename);
+    }
+    const updates = Object.fromEntries(Object.entries(details).map(([field, value]) => [`sermons.$.${field}`, value]));
+    const previous = await ChurchContent.findOneAndUpdate(filter, { $set: updates }, { new: false, runValidators: true });
+    const sermon = previous?.sermons.id(id);
+    if (!sermon) {
+      await discardSermonAssets({ download: details.download });
+      return res.status(404).json({ message: 'Sermon was not found.' });
+    }
+    if (details.download) await discardSermonAssets({ download: sermon.download });
+    return res.json({ sermon: { ...sermon.toObject(), ...details } });
   } catch (error) {
+    await discardUnlinkedSermonUploads(details);
     next(error);
   }
 });
 
-router.delete('/sermons/:id', async (req, res) => {
-  const content = await ChurchContent.findOne({ key: 'public' });
-  const sermon = content?.sermons.id(req.params.id);
-  if (!sermon) return res.status(404).json({ message: 'Sermon was not found.' });
-  if (sermon.cloudinaryPublicId && cloudinaryConfigured()) await cloudinary.uploader.destroy(sermon.cloudinaryPublicId, { resource_type: 'video', invalidate: true });
-  sermon.deleteOne();
-  await content.save();
-  res.json({ message: 'Sermon removed.' });
+router.delete('/sermons/:id', async (req, res, next) => {
+  const { id } = req.params;
+  if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: 'Invalid sermon ID.' });
+  try {
+    const previous = await ChurchContent.findOneAndUpdate(
+      { key: 'public', 'sermons._id': id },
+      { $pull: { sermons: { _id: id } } },
+      { new: false },
+    );
+    const sermon = previous?.sermons.id(id);
+    if (!sermon) return res.status(404).json({ message: 'Sermon was not found.' });
+    await discardSermonAssets(sermon);
+    return res.json({ message: 'Sermon removed.' });
+  } catch (error) {
+    next(error);
+  }
 });
 
 export default router;

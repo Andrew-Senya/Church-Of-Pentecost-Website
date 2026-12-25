@@ -130,20 +130,19 @@ export default function AdminDashboard() {
     else gooeyToast.success(`Event ${updating ? "updated" : "published"} and members notified`, { description: `${emailSent} registered emails and ${smsSent} registered phone numbers accepted for delivery. ${result.delivery?.membersWithoutValidPhone || 0} invalid or missing phone numbers skipped.` });
   };
   const saveSermon = async (form) => {
+    const hasDownload = Boolean(form.get("download")?.size);
     if (editingSermon) {
       await request(`/admin/sermons/${editingSermon._id}`, {
         method: "PATCH",
-        body: JSON.stringify(Object.fromEntries(form)),
+        body: form,
       });
       setEditingSermon(null);
-      gooeyToast.success("Sermon details updated");
+      gooeyToast.success(hasDownload ? "Member download updated" : "Sermon details updated");
       return;
     }
+    if (!hasDownload && !form.get("media")?.size) throw new Error("Choose a sermon video or a member download.");
     await request("/admin/sermons", { method: "POST", body: form });
-    gooeyToast.success("Sermon published", {
-      description:
-        "The video is stored in Cloudinary and visible on the website.",
-    });
+    gooeyToast.success("Sermon published");
   };
   const setInquiryStatus = async (id, status) => {
     try {
@@ -198,7 +197,7 @@ export default function AdminDashboard() {
     }
   };
   const removeSermon = async (id) => {
-    if (!window.confirm("Remove this sermon and its Cloudinary video?")) return;
+    if (!window.confirm("Remove this sermon and its uploaded files?")) return;
     setBusy("removeSermon");
     try {
       await request(`/admin/sermons/${id}`, { method: "DELETE" });
@@ -422,7 +421,7 @@ export default function AdminDashboard() {
           </header>
           <div className="admin-page-links"><Link className="text-link" to="/sermons">View Sermons page</Link></div>
           <PageTextForm page={data.sermonsPage} onSubmit={submit(saveSermonsPage)} busy={busy} />
-          <h3>{editingSermon ? "Edit sermon details" : "Publish a sermon"}</h3>
+          <h3>{editingSermon ? "Edit sermon" : "Publish a sermon"}</h3>
           <form id="admin-sermon-form" key={editingSermon?._id || "new-sermon"} className="admin-sermon-form" onSubmit={submit(saveSermon)}>
             <label>
               Title
@@ -444,23 +443,25 @@ export default function AdminDashboard() {
               Date
               <input name="date" type={legacySermonDate ? "text" : "date"} defaultValue={editingSermon?.date || ""} required={!editingSermon} />
             </label>
-            {editingSermon ? (
-              <div className="admin-sermon-edit-actions">
-                <button className="button button--primary" disabled={Boolean(busy)}>Save sermon details</button>
-                <button type="button" className="button admin-event-cancel" disabled={Boolean(busy)} onClick={() => setEditingSermon(null)}>Cancel editing</button>
-              </div>
-            ) : (
-              <>
-                <label className="admin-file">
-                  Sermon video
-                  <input name="media" type="file" accept="video/*" required />
-                  <small>MP4, WebM or MOV. Maximum 100 MB.</small>
-                </label>
-                <button className="button button--yellow" disabled={Boolean(busy)}>
-                  {busy === "saveSermon" ? "Uploading to Cloudinary…" : "Upload and publish"}
-                </button>
-              </>
+            {!editingSermon && (
+              <label className="admin-file">
+                Public video recording
+                <input name="media" type="file" accept="video/*" />
+                <small>MP4, WebM or MOV. Maximum 100 MB.</small>
+              </label>
             )}
+            <label className="admin-file">
+              {editingSermon?.download?.filename ? "Replace member download" : "Member download"}
+              <input name="download" type="file" accept=".pdf,.mp3,.m4a,.mp4" />
+              {editingSermon?.download?.filename && <small>Current file: {editingSermon.download.filename}</small>}
+              <small>PDF up to 10 MB. MP3, M4A or MP4 up to 50 MB.</small>
+            </label>
+            <div className="admin-sermon-edit-actions">
+              <button className={`button ${editingSermon ? "button--primary" : "button--yellow"}`} disabled={Boolean(busy)}>
+                {busy === "saveSermon" ? "Saving sermon…" : editingSermon ? "Save sermon" : "Upload and publish"}
+              </button>
+              {editingSermon && <button type="button" className="button admin-event-cancel" disabled={Boolean(busy)} onClick={() => setEditingSermon(null)}>Cancel editing</button>}
+            </div>
           </form>
           <div className="admin-sermon-list">
             {data.content?.sermons?.map((sermon) => (
@@ -478,6 +479,7 @@ export default function AdminDashboard() {
                   <small>
                     {sermon.preacher} · {sermon.date}
                   </small>
+                  {sermon.download?.filename && <small>Member download: {sermon.download.filename}</small>}
                 </span>
                 <div className="admin-sermon-list__actions">
                   <button className="sermon-edit" disabled={Boolean(busy)} onClick={() => setEditingSermon(sermon)} aria-label={`Edit ${sermon.title}`}>
@@ -489,7 +491,7 @@ export default function AdminDashboard() {
                 </div>
               </article>
             ))}
-            {!data.content?.sermons?.length && <p className="empty-state">No published sermons yet. Upload a recording to add it to the website.</p>}
+            {!data.content?.sermons?.length && <p className="empty-state">No published sermons yet. Upload a recording or a member download to publish the first sermon.</p>}
           </div>
         </section>
         <section className="admin-card admin-inbox">

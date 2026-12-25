@@ -1,11 +1,59 @@
 import { Router } from 'express';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import MemberMessage from '../models/MemberMessage.js';
 import Contribution from '../models/Contribution.js';
 import { requireMember } from '../middleware/auth.js';
 import MemberInquiry from '../models/MemberInquiry.js';
+import ChurchContent from '../models/ChurchContent.js';
+import { cloudinaryConfigured, sermonDownloadUrl } from '../config/cloudinary.js';
 
 const router = Router();
 router.use(requireMember);
+
+router.get('/sermons/:id/download', async (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { id } = req.params;
+  if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: 'Invalid sermon ID.' });
+
+  let download;
+  try {
+    const content = await ChurchContent.findOne(
+      { key: 'public', 'sermons._id': id },
+      { 'sermons.$': 1 },
+    ).lean();
+    download = content?.sermons?.[0]?.download;
+  } catch (error) {
+    return next(error);
+  }
+  if (!download?.publicId) return res.status(404).json({ message: 'No downloadable file is attached to this sermon.' });
+  if (!cloudinaryConfigured()) return res.status(503).json({ message: 'Sermon downloads are temporarily unavailable.' });
+  if (res.destroyed) return;
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once('close', abort);
+  try {
+    const upstream = await fetch(sermonDownloadUrl(download), {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
+    });
+    if (!upstream.ok || !upstream.body) {
+      await upstream.body?.cancel();
+      return res.status(502).json({ message: 'The sermon file could not be retrieved. Please try again.' });
+    }
+    res.attachment(download.filename || 'sermon');
+    res.type('application/octet-stream');
+    res.set('X-Content-Type-Options', 'nosniff');
+    await pipeline(Readable.fromWeb(upstream.body), res);
+  } catch {
+    if (res.destroyed) return;
+    if (res.headersSent) return res.destroy();
+    res.removeHeader('Content-Disposition');
+    return res.status(502).json({ message: 'The sermon file could not be retrieved. Please try again.' });
+  } finally {
+    res.removeListener('close', abort);
+  }
+});
 
 router.get('/messages', async (req, res) => {
   const messages = await MemberMessage.find({ published: true, $or: [{ recipients: { $size: 0 } }, { recipients: req.member._id }] }).sort({ publishedAt: -1 }).limit(50).lean();

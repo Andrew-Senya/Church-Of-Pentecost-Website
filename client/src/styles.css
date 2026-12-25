@@ -172,6 +172,7 @@ h2 { font-size: clamp(2.35rem, 5vw, 4.8rem); }
 .sermons-page__hero .simple-page__content > p:not(.eyebrow) { margin-bottom: 0; }
 .sermon-card__icon { width: 46px; height: 46px; color: white; opacity: .8; }
 .content-card__body .sermon-card__status { margin-bottom: 0; }
+.sermon-card__actions { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 
 /* Live church calendar */
 .admin-event-help { margin: -8px 0 24px; color: var(--muted); font-size: .8rem; }
