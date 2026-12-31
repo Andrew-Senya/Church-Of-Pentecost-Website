@@ -63,7 +63,15 @@ router.get('/messages', async (req, res) => {
 });
 
 router.get('/contributions', async (req, res) => {
-  const contributions = await Contribution.find({ member: req.member._id }).sort({ createdAt: -1 }).limit(50).lean();
+  const payments = await Contribution.find({ member: req.member._id, status: 'success' })
+    .sort({ createdAt: -1 }).limit(50).lean();
+  const seen = new Set();
+  const contributions = payments.filter(({ reference }) => {
+    if (!reference) return true;
+    if (seen.has(reference)) return false;
+    seen.add(reference);
+    return true;
+  });
   res.json({ contributions });
 });
 
