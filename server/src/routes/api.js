@@ -12,16 +12,8 @@ const router = Router();
 const fallback = {
   sermonsPage: defaultSermonsPage,
   settings: { serviceName: 'Next worship service', serviceTime: 'Schedule to be confirmed', location: 'Pentecost Junction, Feyiase, Ashanti Region, Ghana' },
-  sermons: [
-    { category: 'Faith', title: 'Living With Purpose', preacher: 'Ministry Team', scripture: 'Ephesians 2:10', date: 'Latest message' },
-    { category: 'Discipleship', title: 'Rooted and Growing', preacher: 'Ministry Team', scripture: 'Colossians 2:7', date: 'Featured message' },
-    { category: 'Community', title: 'Better Together', preacher: 'Ministry Team', scripture: 'Hebrews 10:24–25', date: 'From the archive' },
-  ],
-  events: [
-    { day: '—', month: 'TBC', title: 'Sunday Worship Experience', time: 'Time to be confirmed', location: 'Feyiase English Assembly' },
-    { day: '—', month: 'TBC', title: 'Prayer & Word Gathering', time: 'Time to be confirmed', location: 'Details coming soon' },
-    { day: '—', month: 'TBC', title: 'Community Fellowship', time: 'Time to be confirmed', location: 'Details coming soon' },
-  ],
+  sermons: [],
+  events: [],
 };
 
 router.get('/health', (_req, res) => res.json({ ok: true, database: mongoose.connection.readyState === 1 }));
@@ -60,11 +52,10 @@ router.get('/events', async (req, res, next) => {
 
     const [events, content] = await Promise.all([
       ChurchEvent.find({ published: true }).select('title description startsAt location isNextService').lean(),
-      ChurchContent.findOne({ key: 'public' }).select('settings calendarPage').lean(),
+      ChurchContent.findOne({ key: 'public' }).select('calendarPage').lean(),
     ]);
-    const settings = { ...fallback.settings, ...content?.settings };
     return res.json({
-      events: buildChurchCalendar(events, settings),
+      events: buildChurchCalendar(events),
       calendarPage: { ...defaultCalendarPage, ...content?.calendarPage },
     });
   } catch (error) {

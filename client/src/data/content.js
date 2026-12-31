@@ -1,15 +1,7 @@
 export const fallbackContent = {
   settings: { serviceName: 'Next worship service', serviceTime: 'Schedule to be confirmed', location: 'Pentecost Junction, Feyiase, Ashanti Region, Ghana' },
-  sermons: [
-    { category: 'Faith', title: 'Living With Purpose', preacher: 'Ministry Team', scripture: 'Ephesians 2:10', date: 'Latest message' },
-    { category: 'Discipleship', title: 'Rooted and Growing', preacher: 'Ministry Team', scripture: 'Colossians 2:7', date: 'Featured message' },
-    { category: 'Community', title: 'Better Together', preacher: 'Ministry Team', scripture: 'Hebrews 10:24–25', date: 'From the archive' },
-  ],
-  events: [
-    { day: '—', month: 'TBC', title: 'Sunday Worship Experience', time: 'Time to be confirmed', location: 'Feyiase English Assembly' },
-    { day: '—', month: 'TBC', title: 'Prayer & Word Gathering', time: 'Time to be confirmed', location: 'Details coming soon' },
-    { day: '—', month: 'TBC', title: 'Community Fellowship', time: 'Time to be confirmed', location: 'Details coming soon' },
-  ],
+  sermons: [],
+  events: [],
 };
 
 export const values = [

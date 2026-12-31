@@ -58,8 +58,7 @@ router.get('/sermons/:id/download', async (req, res, next) => {
 
 router.get('/messages', async (req, res) => {
   const messages = await MemberMessage.find({ published: true, $or: [{ recipients: { $size: 0 } }, { recipients: req.member._id }] }).sort({ publishedAt: -1 }).limit(50).lean();
-  if (messages.length) return res.json({ messages });
-  res.json({ messages: [{ _id: 'welcome', title: `Welcome to the Pentecost family, ${req.member.fullName.split(' ')[0]}!`, body: 'Church messages, ministry notices and encouragement will appear here when they are published.', category: 'general', publishedAt: req.member.createdAt }] });
+  res.json({ messages });
 });
 
 router.get('/contributions', async (req, res) => {
