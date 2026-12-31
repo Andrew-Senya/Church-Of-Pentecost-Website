@@ -360,10 +360,9 @@ router.delete('/prayers/:id', async (req, res) => {
 });
 
 router.post('/sermons', receiveNewSermon, async (req, res, next) => {
-  if (!cloudinaryConfigured()) return res.status(503).json({ message: 'Cloudinary credentials have not been configured.' });
   const video = req.files?.media?.[0];
   const file = req.files?.download?.[0];
-  if (!video && !file) return res.status(400).json({ message: 'Choose a sermon video or member download to publish.' });
+  if ((video || file) && !cloudinaryConfigured()) return res.status(503).json({ message: 'Cloudinary credentials have not been configured.' });
   if (video && (!video.size || !(
     video.mimetype.startsWith('video/') || /\.(mp4|m4v|mov|webm|avi|mkv|wmv|3gp|mpeg|mpg)$/i.test(video.originalname)
   ))) return res.status(400).json({ message: 'Choose a valid sermon video.' });

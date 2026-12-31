@@ -27,7 +27,7 @@ export function SermonCard({ sermon }) {
         {sermon.date && <p className="meta">{sermon.date}</p>}
         <h3>{sermon.title}</h3>
         {details && <p>{details}</p>}
-        <div className="sermon-card__actions">
+        {(sermon.videoUrl || sermon.downloadName) && <div className="sermon-card__actions">
           {sermon.videoUrl && (
             <a href={sermon.videoUrl} target="_blank" rel="noreferrer" aria-label={`Watch ${sermon.title}`}>
               Watch sermon <ArrowRight aria-hidden="true" />
@@ -42,8 +42,7 @@ export function SermonCard({ sermon }) {
               <Link to="/login" state={{ from: '/sermons' }}>Sign in to download <ArrowRight aria-hidden="true" /></Link>
             )
           )}
-          {!sermon.videoUrl && !sermon.downloadName && <p className="sermon-card__status">Recording unavailable</p>}
-        </div>
+        </div>}
       </div>
     </article>
   );

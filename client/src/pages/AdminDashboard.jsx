@@ -78,7 +78,7 @@ function SermonFileField({ name, label, help, currentFile, selection, onSelect, 
         if (!disabled && event.dataTransfer.files.length) onSelect(name, event.dataTransfer.files);
       }}
     >
-      <strong>{label}</strong>
+      <strong>{label} (optional)</strong>
       <input
         ref={input}
         type="file"
@@ -268,7 +268,6 @@ export default function AdminDashboard() {
       gooeyToast.success(hasDownload ? "Member download updated" : "Sermon details updated");
       return;
     }
-    if (!hasDownload && !form.get("media")?.size) throw new Error("Choose a sermon video or a member download.");
     await request("/admin/sermons", { method: "POST", body: form });
     setSermonFiles({});
     gooeyToast.success("Sermon published");
@@ -609,7 +608,7 @@ export default function AdminDashboard() {
             />
             <div className="admin-sermon-edit-actions">
               <button className={`button ${editingSermon ? "button--primary" : "button--yellow"}`} disabled={Boolean(busy)}>
-                {busy === "saveSermon" ? "Saving sermon…" : editingSermon ? "Save sermon" : "Upload and publish"}
+                {busy === "saveSermon" ? "Saving sermon…" : editingSermon ? "Save sermon" : "Publish sermon"}
               </button>
               {editingSermon && (
                 <button type="button" className="button admin-event-cancel" disabled={Boolean(busy)} onClick={() => {
@@ -650,7 +649,7 @@ export default function AdminDashboard() {
                 </div>
               </article>
             ))}
-            {!data.content?.sermons?.length && <p className="empty-state">No published sermons yet. Upload a recording or a member download to publish the first sermon.</p>}
+            {!data.content?.sermons?.length && <p className="empty-state">No published sermons yet. Enter the title, preacher and date to publish the first sermon.</p>}
           </div>
         </section>
         <section className="admin-card admin-inbox">
