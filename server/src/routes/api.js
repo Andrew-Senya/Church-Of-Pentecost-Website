@@ -33,7 +33,7 @@ router.get('/live', async (_req, res, next) => {
   }
 });
 router.get('/announcements', async (_req, res) => {
-  const announcements = mongoose.connection.readyState === 1 ? await Announcement.find({ published: true }).sort({ publishedAt: -1 }).limit(10).lean() : [];
+  const announcements = mongoose.connection.readyState === 1 ? await Announcement.find({ published: true, archivedAt: null }).sort({ publishedAt: -1 }).limit(10).lean() : [];
   res.json({ announcements });
 });
 router.get('/scripture', async (_req, res) => res.json({ scripture: await getCurrentScripture() }));

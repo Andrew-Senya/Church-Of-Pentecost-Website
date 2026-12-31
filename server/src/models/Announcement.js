@@ -5,6 +5,7 @@ const announcementSchema = new mongoose.Schema({
   body: { type: String, required: true, trim: true, maxlength: 3000 },
   level: { type: String, enum: ['general', 'important', 'urgent'], default: 'general' },
   published: { type: Boolean, default: true },
+  archivedAt: Date,
   publishedAt: { type: Date, default: Date.now },
 }, { timestamps: true });
 

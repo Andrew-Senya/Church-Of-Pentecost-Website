@@ -6,6 +6,7 @@ const memberMessageSchema = new mongoose.Schema({
   category: { type: String, enum: ['general', 'pastoral', 'event', 'urgent'], default: 'general' },
   recipients: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Member' }],
   published: { type: Boolean, default: true },
+  archivedAt: Date,
   publishedAt: { type: Date, default: Date.now },
 }, { timestamps: true });
 

@@ -6,6 +6,7 @@ const contributionSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0 },
   currency: { type: String, default: 'GHS' },
   reference: { type: String, unique: true, sparse: true },
+  archivedAt: Date,
   status: { type: String, enum: ['initialized', 'success', 'failed'], default: 'initialized' },
 }, { timestamps: true });
 

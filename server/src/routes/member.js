@@ -57,12 +57,12 @@ router.get('/sermons/:id/download', async (req, res, next) => {
 });
 
 router.get('/messages', async (req, res) => {
-  const messages = await MemberMessage.find({ published: true, $or: [{ recipients: { $size: 0 } }, { recipients: req.member._id }] }).sort({ publishedAt: -1 }).limit(50).lean();
+  const messages = await MemberMessage.find({ published: true, archivedAt: null, $or: [{ recipients: { $size: 0 } }, { recipients: req.member._id }] }).sort({ publishedAt: -1 }).limit(50).lean();
   res.json({ messages });
 });
 
 router.get('/contributions', async (req, res) => {
-  const payments = await Contribution.find({ member: req.member._id, status: 'success' })
+  const payments = await Contribution.find({ member: req.member._id, status: 'success', archivedAt: null })
     .sort({ createdAt: -1 }).limit(50).lean();
   const seen = new Set();
   const contributions = payments.filter(({ reference }) => {
